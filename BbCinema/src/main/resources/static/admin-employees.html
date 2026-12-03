@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tài khoản nhân sự · Bbcinema Admin</title>
+  <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/admin-employees.css">
+  <script src="/admin-shell.js" defer></script>
+  <script src="/admin-employees.js" defer></script>
+</head>
+<body class="admin-workspace" data-admin-page="employees">
+  <main>
+    <section class="admin-card employee-panel">
+      <h2>Tạo tài khoản nhân sự</h2>
+      <p>Chọn vai trò và nhập thông tin đăng nhập cho người được cấp tài khoản.</p>
+      <form id="employee-form" method="post">
+        <fieldset id="employee-fields" class="employee-fields" disabled>
+          <label>Họ và tên<input name="fullName" type="text" autocomplete="off" maxlength="100" required></label>
+          <label>Email đăng nhập<input name="email" type="email" autocomplete="off" maxlength="120" required></label>
+          <label>Số điện thoại<input name="phone" type="tel" inputmode="numeric" autocomplete="off" pattern="0[0-9]{9}" maxlength="10" required></label>
+          <label>Vai trò<select name="role" required>
+            <option value="">Chọn vai trò</option>
+            <option value="ADMIN">Admin</option><option value="MANAGER">Quản lý</option>
+            <option value="STAFF">Nhân viên</option>
+          </select></label>
+          <label class="employee-wide">Rạp phụ trách (tùy chọn)
+            <select name="cinemaId"><option value="">Chưa gán rạp</option></select>
+            <small id="employee-cinema-note" role="status"></small>
+          </label>
+          <label>Mật khẩu<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+          <label>Xác nhận mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+        </fieldset>
+        <div class="employee-actions">
+          <button id="employee-submit" class="admin-primary" type="submit" disabled>Tạo tài khoản</button>
+          <p id="employee-error" role="alert" hidden></p>
+          <p id="employee-success" role="status" hidden></p>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

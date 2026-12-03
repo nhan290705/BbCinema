@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duyệt nội dung · BB Cinema</title>
+  <link rel="icon" href="/images/bb-cinema-logo.png">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/catalog-approvals.css">
+  <script src="/admin-shell.js" defer></script>
+  <script src="/catalog-approvals.js" defer></script>
+</head>
+<body class="admin-workspace" data-admin-page="catalog-approvals" data-catalog-role="admin">
+<main class="catalog-workspace">
+  
+  <h2>Yêu cầu nội dung</h2>
+  <p class="catalog-intro">Chuẩn bị nội dung từ đề xuất của quản lý và theo dõi trạng thái duyệt của từng rạp.</p>
+  
+  <label class="catalog-filter">Trạng thái
+  <select id="catalog-status">
+    <option value="">Tất cả</option>
+    <option value="DRAFT">Chờ Admin chuẩn bị</option>
+    <option value="PENDING_APPROVAL">Chờ quản lý rạp duyệt</option>
+    <option value="APPROVED">Đã duyệt</option>
+    <option value="REJECTED">Từ chối</option>
+  </select>
+</label>
+<div id="catalog-feedback" role="status" hidden></div>
+<section id="catalog-items" aria-label="Danh sách yêu cầu"><p>Đang tải…</p></section>
+</main>
+</body>
+</html>

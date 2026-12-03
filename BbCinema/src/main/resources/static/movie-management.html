@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quản lý phim · BBCinema</title>
+  <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
   <link rel="stylesheet" href="/movies.css"><script src="/movie-media.js" defer></script><script src="/movies.js" defer></script>
-<link rel="stylesheet" href="/admin.css"><script src="/admin-shell.js" defer></script></head>
+<link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/brand.css"><script src="/admin-shell.js" defer></script></head>
 <body class="admin-workspace" data-page="management" data-admin-page="movies">
-  <header class="topbar"><a class="brand" href="/admin.html">BB<span>CINEMA</span></a><nav aria-label="Điều hướng"><a href="/showtime-management.html">Quản lý lịch chiếu</a><a href="/cinema-management.html">Rạp & phòng</a><span id="account-label"></span><button id="logout" class="quiet" hidden>Đăng xuất</button></nav></header>
+  <header class="topbar"><a class="brand" href="/admin.html"><span class="brand-logo"><img src="/images/bb-cinema-logo.png" alt="Bbcinema" width="2000" height="2000"></span></a><nav aria-label="Điều hướng"><a href="/showtime-management.html">Quản lý lịch chiếu</a><a href="/cinema-management.html">Rạp & phòng</a><span id="account-label"></span><button id="logout" class="quiet" hidden>Đăng xuất</button></nav></header>
   <main>
     <div class="page-heading"><p class="eyebrow">QUẢN TRỊ BBCINEMA</p><h1>Phim và thể loại</h1><p>Cập nhật nội dung, hình ảnh và trạng thái hiển thị của phim.</p></div>
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -16,6 +17,7 @@
         <section class="card editor-card" data-workspace-section="movies" aria-labelledby="editor-title">
           <div class="section-heading"><h2 id="editor-title">Thêm phim mới</h2><button id="new-movie" class="secondary" type="button">Tạo mới</button></div>
           <form id="movie-form">
+            <label id="movie-review-cinema-field">Rạp duyệt phim<select id="movie-review-cinema"><option value="">Chọn rạp duyệt</option></select></label>
             <label>Tên phim<input name="title" maxlength="200" required></label>
             <label>Nội dung<textarea name="description" rows="5" maxlength="20000"></textarea></label>
             <div class="form-row"><label>Thời lượng (phút)<input name="durationMinutes" type="number" min="1" max="600" required></label><label>Giới hạn độ tuổi<select name="ageRating"><option value="P">P</option><option value="K">K</option><option value="T13">T13</option><option value="T16">T16</option><option value="T18">T18</option></select></label></div>

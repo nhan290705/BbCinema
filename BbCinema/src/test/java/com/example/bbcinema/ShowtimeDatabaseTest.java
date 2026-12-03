@@ -3,7 +3,6 @@ package com.example.bbcinema;
 import com.example.bbcinema.config.PasswordConfig;
 import com.example.bbcinema.controller.ApiExceptionHandler;
 import com.example.bbcinema.controller.ShowtimeAdminController;
-import com.example.bbcinema.controller.ShowtimeCatalogController;
 import com.example.bbcinema.enums.*;
 import com.example.bbcinema.model.cinema.*;
 import com.example.bbcinema.model.movie.Movie;
@@ -37,7 +36,6 @@ import java.time.ZoneId;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -51,11 +49,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @WithMockUser(username = "showtime-database-test", roles = "ADMIN")
 class ShowtimeDatabaseTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired com.example.bbcinema.service.ShowtimeManagementService creation;
+
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     @EntityScan("com.example.bbcinema.model")
     @EnableJpaRepositories("com.example.bbcinema.repository")
-    @Import({ShowtimeCatalogController.class, ShowtimeAdminController.class, ShowtimeManagementService.class,
+    @Import({ShowtimeAdminController.class, ShowtimeManagementService.class,
             ApiExceptionHandler.class, SecurityConfig.class, PasswordConfig.class, CustomUserDetailsService.class})
     static class DatabaseConfig {
         @Bean Clock cinemaClock() {
@@ -85,10 +87,9 @@ class ShowtimeDatabaseTest {
         flushAndClear();
         var stored = showtimes.findById(first).orElseThrow();
         assertEquals("2040-01-03T01:30", stored.getEndTime().toString(), "End is derived from the 120-minute movie");
-        mvc.perform(post("/api/admin/showtimes").with(csrf()).contentType("application/json")
-                .content(mapper.writeValueAsString(body(f, f.roomId(), "2040-01-03T00:30:00"))))
-                .andExpect(status().isConflict());
-        createShowtime(f, f.roomId(), "2040-01-03T01:30:00");
+        assertCreateFailure(body(f, f.roomId(), "2040-01-03T00:30:00"), 409);
+        assertCreateFailure(body(f, f.roomId(), "2040-01-03T01:44:00"), 409);
+        createShowtime(f, f.roomId(), "2040-01-03T01:45:00");
         createShowtime(f, f.secondRoomId(), "2040-01-03T00:30:00");
         patchStatus(first, "CANCELLED");
         long replacement = createShowtime(f, f.roomId(), "2040-01-02T23:30:00");
@@ -102,7 +103,7 @@ class ShowtimeDatabaseTest {
     }
 
     @Test
-    void publicFiltersAndPricedSeatMapUsePersistedFinalPricesWithoutAddingSurchargesOrDoublingCouples() throws Exception {
+    void adminFiltersAndDetailsUsePersistedFinalPricesWithoutAddingSurchargesOrDoublingCouples() throws Exception {
         Fixture f = fixture();
         long first = createShowtime(f, f.roomId(), "2040-01-03T09:00:00");
         long second = createShowtime(f, f.roomId(), "2040-01-03T12:00:00");
@@ -120,26 +121,17 @@ class ShowtimeDatabaseTest {
         assertEquals(1, secondPage.path("items").size());
         assertNotEquals(page.path("items").get(0).path("id"), secondPage.path("items").get(0).path("id"));
         assertEquals(0, readList(f, "2040-01-04", "0", "12").path("totalElements").asInt());
-        mvc.perform(get("/api/showtimes/" + scheduled).with(anonymous())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/showtimes/" + scheduled)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHEDULED"));
 
-        JsonNode map = readJson("/api/showtimes/" + first + "/seat-map");
-        assertEquals(6, map.path("seats").size());
-        assertEquals(3, map.path("showtime").path("prices").size());
-        JsonNode standard = seat(map, "A", 1), broken = seat(map, "A", 2), couple = seat(map, "A", 3);
-        assertEquals(new BigDecimal("90000"), standard.path("price").decimalValue().stripTrailingZeros().setScale(0));
-        assertTrue(standard.path("usable").asBoolean());
-        assertEquals("BROKEN", broken.path("status").asText());
-        assertFalse(broken.path("usable").asBoolean());
-        assertEquals(2, couple.path("seatSpan").asInt());
-        assertEquals(2, couple.path("gridX").asInt());
-        assertEquals(0, couple.path("gridY").asInt());
-        assertEquals(0, new BigDecimal("250000").compareTo(couple.path("price").decimalValue()),
-                "A couple is one priced item, despite spanning two columns and having a nonzero default surcharge");
-        assertTrue(couple.path("usable").asBoolean());
-        assertTrue(seat(map, "B", 1).path("price").isNull());
-        assertFalse(seat(map, "B", 1).path("usable").asBoolean());
-        assertFalse(seat(map, "B", 3).path("usable").asBoolean());
-        assertEquals(0, new BigDecimal("130000").compareTo(seat(map, "B", 2).path("price").decimalValue()));
+        JsonNode detail = readJson("/api/admin/showtimes/" + first);
+        assertEquals(3, detail.path("prices").size());
+        for (JsonNode price : detail.path("prices")) {
+            int typeId = price.path("seatTypeId").asInt();
+            BigDecimal expected = new BigDecimal(typeId == f.standardId() ? "90000" : typeId == f.vipId() ? "130000" : "250000");
+            assertEquals(0, expected.compareTo(price.path("price").decimalValue()));
+            if (typeId == f.coupleId()) assertEquals(2, price.path("seatSpan").asInt());
+        }
 
         mvc.perform(get("/api/admin/showtimes").param("movieId", f.movieId().toString())
                 .param("cinemaId", f.cinemaId().toString()).param("date", "2040-01-03"))
@@ -147,35 +139,17 @@ class ShowtimeDatabaseTest {
     }
 
     @Test
-    void incompletePricingDoesNotPersistAndPublicQueriesRecheckMovieRoomAndCinemaEligibility() throws Exception {
+    void incompletePricingDoesNotPersistAndFutureShowCannotBeCompleted() throws Exception {
         Fixture f = fixture();
         Map<String, Object> incomplete = body(f, f.roomId(), "2040-01-04T09:00:00");
         incomplete.put("prices", List.of(Map.of("seatTypeId", f.standardId(), "price", 90000)));
-        mvc.perform(post("/api/admin/showtimes").with(csrf()).contentType("application/json")
-                .content(mapper.writeValueAsString(incomplete))).andExpect(status().isBadRequest());
+        assertCreateFailure(incomplete, 400);
         flushAndClear();
         assertEquals(0, count("showtimes", "auditorium_id", List.of(f.roomId())));
         long id = createShowtime(f, f.roomId(), "2040-01-04T09:00:00");
         patchStatus(id, "OPEN_FOR_SALE");
         mvc.perform(patch("/api/admin/showtimes/" + id + "/status").with(csrf()).contentType("application/json")
                 .content("{\"status\":\"COMPLETED\"}")).andExpect(status().isConflict());
-
-        movies.findById(f.movieId()).orElseThrow().setStatus(MovieStatus.HIDDEN);
-        flushAndClear();
-        assertPubliclyUnavailable(f, id);
-        movies.findById(f.movieId()).orElseThrow().setStatus(MovieStatus.NOW_SHOWING);
-        auditoriums.findById(f.roomId()).orElseThrow().setStatus(AuditoriumStatus.MAINTENANCE);
-        flushAndClear();
-        assertPubliclyUnavailable(f, id);
-        auditoriums.findById(f.roomId()).orElseThrow().setStatus(AuditoriumStatus.ACTIVE);
-        cinemas.findById(f.cinemaId()).orElseThrow().setStatus(CinemaStatus.ARCHIVED);
-        flushAndClear();
-        assertPubliclyUnavailable(f, id);
-    }
-
-    private void assertPubliclyUnavailable(Fixture f, long id) throws Exception {
-        mvc.perform(get("/api/showtimes/" + id).with(anonymous())).andExpect(status().isNotFound());
-        assertEquals(0, readList(f, "2040-01-04", "0", "12").path("totalElements").asInt());
     }
 
     private Fixture fixture() {
@@ -230,11 +204,19 @@ class ShowtimeDatabaseTest {
     }
 
     private long createShowtime(Fixture f, Long roomId, String startTime) throws Exception {
-        String json = mvc.perform(post("/api/admin/showtimes").with(csrf()).contentType("application/json")
-                .content(mapper.writeValueAsString(body(f, roomId, startTime)))).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode result = mapper.readTree(json);
-        long id = result.path("id").asLong(); assertTrue(id > 0); showtimeIds.add(id); return id;
+        long id = creation.createShowtime(request(body(f, roomId, startTime))).id();
+        assertTrue(id > 0);
+        showtimeIds.add(id);
+        return id;
+    }
+
+    private com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest request(Map<String, Object> body) {
+        return mapper.convertValue(body, com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest.class);
+    }
+
+    private void assertCreateFailure(Map<String, Object> body, int status) {
+        var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> creation.createShowtime(request(body)));
+        assertEquals(status, failure.getStatusCode().value());
     }
 
     private void patchStatus(long id, String value) throws Exception {
@@ -244,23 +226,16 @@ class ShowtimeDatabaseTest {
     }
 
     private JsonNode readList(Fixture f, String date, String page, String size) throws Exception {
-        String json = mvc.perform(get("/api/showtimes").with(anonymous())
+        String json = mvc.perform(get("/api/admin/showtimes")
                 .param("movieId", f.movieId().toString()).param("cinemaId", f.cinemaId().toString())
-                .param("date", date).param("page", page).param("size", size))
+                .param("date", date).param("page", page).param("size", size).param("status", "OPEN_FOR_SALE"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return mapper.readTree(json);
     }
 
     private JsonNode readJson(String path) throws Exception {
-        return mapper.readTree(mvc.perform(get(path).with(anonymous())).andExpect(status().isOk())
+        return mapper.readTree(mvc.perform(get(path)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-    }
-
-    private JsonNode seat(JsonNode map, String row, int col) {
-        for (JsonNode seat : map.path("seats")) {
-            if (row.equals(seat.path("rowLabel").asText()) && col == seat.path("colNumber").asInt()) return seat;
-        }
-        throw new AssertionError("Missing seat " + row + col);
     }
 
     private int count(String table, String field, List<Long> ids) {

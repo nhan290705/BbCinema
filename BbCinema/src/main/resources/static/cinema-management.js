@@ -79,6 +79,8 @@
   function setUser(user) {
     if (!user && document.body.classList.contains("admin-ready")) { window.location.replace("/login"); return; }
     state.user = user;
+    const operationsLink = $("staff-operations-link");
+    if (operationsLink) operationsLink.hidden = user?.role !== "MANAGER";
     if (window.BbcinemaSeatEditor) {
       document.body.classList.toggle("seat-editor-active", user?.role === "ADMIN");
       $("seat-layout-editor").hidden = user?.role !== "ADMIN";
@@ -112,7 +114,7 @@
     setOptions($("cinema-province"), provinces, "Chọn tỉnh / thành", (p) => p.provinceName);
     renderTypes();
     window.BbcinemaSeatEditor?.refreshTypes(types);
-    await loadCinemas();
+    await loadCinemas(new URLSearchParams(location.search).get("cinema") || "");
   }
 
   function renderTypes() {
@@ -307,8 +309,12 @@
     $("province-select").value = ""; await loadCinemas(id); notify("Đã cập nhật rạp.");
   }, $("update-cinema")));
   bindForm("auditorium-form", async (data, form) => {
-    const room = await api(`/api/cinemas/${requireCinema()}/auditoriums`, "POST", { ...data, totalRows: Number(data.totalRows), totalCols: Number(data.totalCols) });
-    form.reset(); await loadRooms(room.id); notify("Đã thêm phòng. Chọn mục Sơ đồ ghế trong menu bên trái để tạo ghế.");
+    const proposal = new URLSearchParams(location.search).get("proposal");
+    const query = proposal ? `?proposalId=${encodeURIComponent(proposal)}` : "";
+    const room = await api(`/api/cinemas/${requireCinema()}/auditoriums${query}`, "POST", { ...data, totalRows: Number(data.totalRows), totalCols: Number(data.totalCols) });
+    if (proposal) { location.assign("/admin-catalog-approvals.html"); return; }
+    form.reset();
+    notify(`Đã gửi phòng chiếu cho quản lý duyệt · yêu cầu #${room.id}.`);
   });
   bindForm("seat-type-form", async (data, form) => {
     await api("/api/seat-types", "POST", { ...data, seatSpan: Number(data.seatSpan), defaultSurcharge: Number(data.defaultSurcharge) });

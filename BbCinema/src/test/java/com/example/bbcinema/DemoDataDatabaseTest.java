@@ -61,7 +61,7 @@ class DemoDataDatabaseTest {
     void baseline() { TABLES.forEach(table -> before.put(table, ids(table))); }
 
     @Test
-    void seedIsIdempotentAndProducesACompletePricedCustomerJourney() {
+    void seedIsIdempotentAndProducesShowtimesWithCompleteSeatTypePrices() {
         var existingAdmin = users.findByEmailIgnoreCase("admin@gmail.com");
         String originalHash = existingAdmin.map(u -> u.getPasswordHash()).orElse(null);
         Integer originalRole = existingAdmin.map(u -> u.getRole().getId()).orElse(null);
@@ -79,13 +79,11 @@ class DemoDataDatabaseTest {
         assertTrue(scalar("select count(*) from cinemas where cinema_name like '%(Mẫu)'") >= 3);
         assertTrue(scalar("select count(*) from movies where poster_url like '/demo/posters/%'") >= 6);
 
-        var page = scheduling.listShowtimes(null, null, LocalDate.of(2099, 6, 2), null, 0, 100, false);
-        assertFalse(page.items().isEmpty(), "The sample has upcoming sales visible through the real customer query");
-        var map = scheduling.getSeatMap(page.items().get(0).id());
-        assertFalse(map.seats().isEmpty());
-        assertTrue(map.seats().stream().anyMatch(s -> s.seatSpan() == 2 && s.price() != null && s.price().intValueExact() == 150000));
-        assertTrue(map.seats().stream().filter(s -> s.status() == SeatStatus.AISLE).allMatch(s -> s.price() == null && !s.usable()));
-        assertTrue(map.seats().stream().filter(s -> s.status() == SeatStatus.BROKEN || s.status() == SeatStatus.BLOCKED).noneMatch(s -> s.usable()));
+        var page = scheduling.listShowtimes(null, null, LocalDate.of(2099, 6, 2), ShowtimeStatus.OPEN_FOR_SALE, 0, 100);
+        assertFalse(page.items().isEmpty(), "The sample has upcoming sales visible through the management query");
+        var detail = scheduling.getShowtime(page.items().get(0).id());
+        assertFalse(detail.prices().isEmpty());
+        assertTrue(detail.prices().stream().anyMatch(p -> p.seatSpan() == 2 && p.price().intValueExact() == 150000));
         if (existingAdmin.isPresent()) {
             var admin = users.findByEmailIgnoreCase("admin@gmail.com").orElseThrow();
             assertEquals(originalHash, admin.getPasswordHash());

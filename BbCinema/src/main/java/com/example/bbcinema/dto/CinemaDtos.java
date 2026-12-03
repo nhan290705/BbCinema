@@ -106,4 +106,13 @@ public final class CinemaDtos {
     private static String upper(String value) {
         return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
     }
+
+    public record ListCinemaHomePage(
+            Long Id,
+            String cinemaName,
+            String address,
+            String hotline,
+            Integer provinceId,
+            String provinceName
+    ){ }
 }

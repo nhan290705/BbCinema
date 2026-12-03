@@ -52,6 +52,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @WithMockUser(username = "cinema-database-test", roles = "ADMIN")
 class CinemaDatabaseTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     @EntityScan("com.example.bbcinema.model")
@@ -61,6 +64,7 @@ class CinemaDatabaseTest {
     static class DatabaseConfig {}
 
     @Autowired MockMvc mvc;
+    @Autowired CinemaManagementService creation;
     @Autowired ObjectMapper mapper;
     @Autowired EntityManager entityManager;
     @Autowired ProvinceRepository provinces;
@@ -159,9 +163,8 @@ class CinemaDatabaseTest {
                 "address", "Địa chỉ kiểm thử tự động", "status", "ACTIVE"));
         long cinemaId = cinema.path("id").asLong();
         cinemaIds.add(cinemaId);
-        JsonNode room = postJson("/api/cinemas/" + cinemaId + "/auditoriums", Map.of(
-                "name", "Phòng kiểm thử", "totalRows", 3, "totalCols", 4, "status", "ACTIVE"));
-        long roomId = room.path("id").asLong();
+        long roomId = creation.createAuditorium(cinemaId, new com.example.bbcinema.dto.CinemaDtos.AuditoriumRequest(
+                "Phòng kiểm thử", 3, 4, com.example.bbcinema.enums.AuditoriumStatus.ACTIVE)).id();
         roomIds.add(roomId);
         return new Hierarchy(provinceId, cinemaId, roomId);
     }

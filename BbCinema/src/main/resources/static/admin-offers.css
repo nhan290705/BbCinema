@@ -1,0 +1,29 @@
+.offers-main { display: grid; gap: 22px; }
+.offers-intro { padding: 26px 30px; border: 1px solid #bce2d6; border-radius: 14px; background: radial-gradient(ellipse at 85% 20%, #b7efe3, transparent 50%), linear-gradient(110deg, #effbf6, #d5f4e9); }
+.offers-intro h2 { margin: 5px 0; font: 600 27px Georgia,serif; color: #173f36; }
+.offers-intro p:last-child { margin: 0; color: #48685f; font-size: 13px; }
+.offers-view { display: none; }
+.offers-view.active { display: block; }
+.offers-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; align-items: start; }
+.offers-editor form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 20px; }
+.offers-editor form label { display: grid; gap: 6px; }
+.offers-wide { grid-column: 1/-1; }
+.offers-editor .offers-check { display: flex; align-items: center; gap: 9px; }
+.offers-check input { min-height: auto!important; }
+.offers-actions { display: flex; gap: 9px; }
+.offers-actions button, .offers-list button { padding: 8px 13px; }
+.offers-message { margin: 0; padding: 10px 12px; border-radius: 8px; background: #edf8f2; color: #246044; font-size: 12px; }
+.offers-message.error { background: #fff1ee; color: #9b4031; }
+.offers-list { display: grid; gap: 10px; }
+.offer-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 14px 0; border-bottom: 1px solid #e7eee8; align-items: center; }
+.offer-row:last-child { border-bottom: 0; }
+.offer-row strong { display: block; color: #22483c; font-size: 13px; }
+.offer-row small { display: block; margin-top: 4px; color: #73887b; font-size: 11px; }
+.offer-row .offer-meta { text-align: right; color: #416556; font-size: 12px; }
+.offer-row .offer-actions { display: flex; grid-column: 1/-1; justify-content: flex-end; }
+.offer-code { display: inline-block; padding: 4px 7px; border-radius: 5px; background: #e8f7f0; color: #176c58; font: 700 11px ui-monospace,monospace; letter-spacing: .04em; }
+.offer-status { color: #367354!important; }
+.offer-status.inactive { color: #897f67!important; }
+.offers-list .admin-empty { font-size: 12px; }
+@media(max-width:900px) { .offers-columns { grid-template-columns: 1fr; } }
+@media(max-width:600px) { .offers-intro { padding: 21px; } .offers-intro h2 { font-size: 22px; } .offers-editor form { grid-template-columns: 1fr; } .offers-wide { grid-column: auto; } }

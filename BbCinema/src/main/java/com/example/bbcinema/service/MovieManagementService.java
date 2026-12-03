@@ -60,17 +60,15 @@ public class MovieManagementService {
         genres.delete(genre);
     }
 
-    public MoviePage listMovies(String title, Integer genreId, MovieStatus status, int page, int size, boolean admin) {
+    public MoviePage listMovies(String title, Integer genreId, MovieStatus status, int page, int size) {
         if (page < 0 || page > 100000 || size < 1 || size > 100) {
             throw bad("page phải từ 0 đến 100000, size phải từ 1 đến 100");
         }
         String search = title == null ? "" : title.trim().toLowerCase(Locale.ROOT);
         if (search.length() > 200) throw bad("Tên phim tìm kiếm tối đa 200 ký tự");
-        if (!admin && status == MovieStatus.HIDDEN) throw bad("Trạng thái HIDDEN chỉ dành cho quản trị viên");
         if (genreId != null) genre(genreId);
         Specification<Movie> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            if (!admin) predicates.add(cb.notEqual(root.get("status"), MovieStatus.HIDDEN));
             if (status != null) predicates.add(cb.equal(root.get("status"), status));
             if (!search.isEmpty()) {
                 // Search literal text: '%' and '_' in movie titles must not act as wildcards.
@@ -88,10 +86,8 @@ public class MovieManagementService {
                 result.getTotalElements(), result.getTotalPages(), page, size);
     }
 
-    public MovieResponse getMovie(Long id, boolean admin) {
-        Movie movie = movie(id);
-        if (!admin && movie.getStatus() == MovieStatus.HIDDEN) throw missing("Không tìm thấy phim");
-        return movieResponse(movie);
+    public MovieResponse getMovie(Long id) {
+        return movieResponse(movie(id));
     }
 
     @Transactional

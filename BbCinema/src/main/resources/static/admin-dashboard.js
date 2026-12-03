@@ -23,7 +23,7 @@
     if (!rows.length) { $("recent-movies").append(make("p", "admin-empty", "Danh mục đang trống. Thêm bộ phim đầu tiên ở mục Phim.")); return; }
     for (const movie of rows) {
       const card = make("a", "recent-movie-card"); card.href = "/movie-management.html";
-      const poster = make("div", "recent-poster", "Bb."); const url = posterUrl(movie.posterUrl);
+      const poster = make("div", "recent-poster"); const url = posterUrl(movie.posterUrl);
       if (url) { const image = make("img"); image.alt = `Poster ${movie.title}`; image.loading = "lazy"; image.referrerPolicy = "no-referrer"; image.addEventListener("error", () => { image.hidden = true; }); image.src = url; poster.append(image); }
       const status = Object.hasOwn(names, movie.status) ? movie.status : "ENDED";
       card.append(poster, make("span", `admin-status ${status}`, names[status]), make("h3", "", movie.title), make("p", "", `${movie.durationMinutes} phút · ${movie.ageRating}`)); $("recent-movies").append(card);

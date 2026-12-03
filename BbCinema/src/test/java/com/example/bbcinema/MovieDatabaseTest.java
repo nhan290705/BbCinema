@@ -3,7 +3,6 @@ package com.example.bbcinema;
 import com.example.bbcinema.config.PasswordConfig;
 import com.example.bbcinema.controller.ApiExceptionHandler;
 import com.example.bbcinema.controller.MovieAdminController;
-import com.example.bbcinema.controller.MovieCatalogController;
 import com.example.bbcinema.controller.MoviePosterController;
 import com.example.bbcinema.repository.GenreRepository;
 import com.example.bbcinema.repository.MovieRepository;
@@ -56,6 +55,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @WithMockUser(username = "movie-database-test", roles = "ADMIN")
 class MovieDatabaseTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired MovieManagementService creation;
+
     private static final Path POSTER_DIRECTORY = Path.of(System.getProperty("java.io.tmpdir"), "bbcinema-movie-db-" + UUID.randomUUID());
     @DynamicPropertySource
     static void posterDirectory(DynamicPropertyRegistry registry) { registry.add("bbcinema.media.poster-directory", POSTER_DIRECTORY::toString); }
@@ -65,7 +68,7 @@ class MovieDatabaseTest {
     @EnableAutoConfiguration
     @EntityScan("com.example.bbcinema.model")
     @EnableJpaRepositories("com.example.bbcinema.repository")
-    @Import({MovieCatalogController.class, MovieAdminController.class, MoviePosterController.class, MovieManagementService.class, MoviePosterStorage.class,
+    @Import({MovieAdminController.class, MoviePosterController.class, MovieManagementService.class, MoviePosterStorage.class,
             ApiExceptionHandler.class, SecurityConfig.class, PasswordConfig.class, CustomUserDetailsService.class})
     static class DatabaseConfig {}
 
@@ -88,10 +91,9 @@ class MovieDatabaseTest {
         ImageIO.write(new BufferedImage(20, 30, BufferedImage.TYPE_INT_ARGB), "png", png);
         var image = new MockMultipartFile("poster", "poster.png", "image/png", png.toByteArray());
         var metadata = new MockMultipartFile("movie", "movie.json", "application/json", mapper.writeValueAsBytes(body));
-        String response = mvc.perform(multipart("/api/admin/movies").file(metadata).file(image).with(csrf()))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        JsonNode created = mapper.readTree(response); long id = created.path("id").asLong(); movieIds.add(id);
-        String first = created.path("posterUrl").asText(); posterUrls.add(first);
+        var created = creation.createMovie(mapper.convertValue(body, com.example.bbcinema.dto.MovieDtos.MovieRequest.class), image);
+        long id = created.id(); movieIds.add(id);
+        String first = created.posterUrl(); posterUrls.add(first);
         assertTrue(first.matches("/uploads/posters/[a-f0-9]{32}\\.png"));
         flushAndClear();
         assertEquals(first, entityManager.createNativeQuery("select poster_url from movies where id = :id").setParameter("id", id).getSingleResult());
@@ -107,7 +109,7 @@ class MovieDatabaseTest {
     }
 
     @Test
-    void publicQueriesExcludeHiddenFromContentAndCountsWhileGenresAndPaginationWork() throws Exception {
+    void adminQueriesIncludeHiddenMoviesWhileGenresAndPaginationWork() throws Exception {
         String prefix = unique();
         int action = createGenre(prefix + " Action"), comedy = createGenre(prefix + " Comedy");
         long now = createMovie(prefix + " Present", "NOW_SHOWING", List.of(action, comedy));
@@ -116,25 +118,26 @@ class MovieDatabaseTest {
         long hidden = createMovie(prefix + " Secret", "HIDDEN", List.of(action, comedy));
         flushAndClear();
 
-        JsonNode firstPage = readJson("/api/movies?title=" + prefix + "&page=0&size=2");
-        assertEquals(3, firstPage.path("totalElements").asInt());
+        JsonNode firstPage = readJson("/api/admin/movies?title=" + prefix + "&page=0&size=2");
+        assertEquals(4, firstPage.path("totalElements").asInt());
         assertEquals(2, firstPage.path("totalPages").asInt());
         assertEquals(2, firstPage.path("items").size());
-        for (JsonNode film : firstPage.path("items")) assertNotEquals(hidden, film.path("id").asLong());
-        JsonNode secondPage = readJson("/api/movies?title=" + prefix + "&page=1&size=2");
-        assertEquals(1, secondPage.path("items").size());
-        assertEquals(3, secondPage.path("totalElements").asInt());
+        assertEquals(hidden, firstPage.path("items").get(0).path("id").asLong());
+        JsonNode secondPage = readJson("/api/admin/movies?title=" + prefix + "&page=1&size=2");
+        assertEquals(2, secondPage.path("items").size());
+        assertEquals(4, secondPage.path("totalElements").asInt());
 
-        JsonNode filtered = readJson("/api/movies?title=" + prefix + "&genreId=" + comedy);
-        assertEquals(1, filtered.path("totalElements").asInt());
-        assertEquals(now, filtered.path("items").get(0).path("id").asLong());
+        JsonNode filtered = readJson("/api/admin/movies?title=" + prefix + "&genreId=" + comedy);
+        assertEquals(2, filtered.path("totalElements").asInt());
+        Set<Long> filteredIds = new HashSet<>();
+        filtered.path("items").forEach(film -> filteredIds.add(film.path("id").asLong()));
+        assertEquals(Set.of(now, hidden), filteredIds);
         assertEquals(2, filtered.path("items").get(0).path("genres").size());
-        JsonNode showing = readJson("/api/movies?title=" + prefix + "&status=NOW_SHOWING");
+        JsonNode showing = readJson("/api/admin/movies?title=" + prefix + "&status=NOW_SHOWING");
         assertEquals(1, showing.path("totalElements").asInt());
         assertEquals(now, showing.path("items").get(0).path("id").asLong());
 
-        mvc.perform(get("/api/movies/" + hidden).with(anonymous())).andExpect(status().isNotFound());
-        mvc.perform(get("/api/movies/" + ended).with(anonymous())).andExpect(status().isOk())
+        mvc.perform(get("/api/admin/movies/" + ended)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ENDED"));
         mvc.perform(get("/api/admin/movies/" + hidden)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("HIDDEN"));
@@ -154,10 +157,10 @@ class MovieDatabaseTest {
         createMovie(prefix + " AXB", "COMING_SOON", List.of(genre));
         flushAndClear();
 
-        mvc.perform(get("/api/movies").with(anonymous()).param("title", prefix + " 100%"))
+        mvc.perform(get("/api/admin/movies").param("title", prefix + " 100%"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value((int) percent));
-        mvc.perform(get("/api/movies").with(anonymous()).param("title", prefix + " A_"))
+        mvc.perform(get("/api/admin/movies").param("title", prefix + " A_"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value((int) underscore));
     }
@@ -193,12 +196,12 @@ class MovieDatabaseTest {
                 .content(mapper.writeValueAsString(Map.of("genreName", prefix + " Renamed"))))
                 .andExpect(status().isOk());
         flushAndClear();
-        JsonNode detail = readJson("/api/movies/" + movieId);
+        JsonNode detail = readJson("/api/admin/movies/" + movieId);
         boolean renamed = false;
         for (JsonNode item : detail.path("genres")) {
             if (item.path("id").asInt() == second) renamed = item.path("genreName").asText().equals(prefix + " Renamed");
         }
-        assertTrue(renamed, "Genre rename must be reflected on the linked public movie detail");
+        assertTrue(renamed, "Genre rename must be reflected on the linked movie detail");
     }
 
     private int createGenre(String name) throws Exception {
@@ -207,8 +210,8 @@ class MovieDatabaseTest {
     }
 
     private long createMovie(String title, String status, List<Integer> selectedGenres) throws Exception {
-        JsonNode result = postJson("/api/admin/movies", movieBody(title, status, selectedGenres));
-        long id = result.path("id").asLong(); movieIds.add(id); return id;
+        var request = mapper.convertValue(movieBody(title, status, selectedGenres), com.example.bbcinema.dto.MovieDtos.MovieRequest.class);
+        long id = creation.createMovie(request).id(); movieIds.add(id); return id;
     }
 
     private Map<String, Object> movieBody(String title, String status, List<Integer> selectedGenres) {
@@ -225,7 +228,7 @@ class MovieDatabaseTest {
     }
 
     private JsonNode readJson(String path) throws Exception {
-        String json = mvc.perform(get(path).with(anonymous())).andExpect(status().isOk())
+        String json = mvc.perform(get(path)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return mapper.readTree(json);
     }

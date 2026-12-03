@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Thanh toán mô phỏng · BB Cinema</title>
+  <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 22px;
+      background: radial-gradient(ellipse at top, #573552, #181322 70%); color: #fff2eb; font: 16px/1.55 system-ui, sans-serif; }
+    main { width: min(100%, 420px); padding: 28px; border-radius: 22px; border: 1px solid #ffffff30; background: #251a2d; }
+    h1 { font-size: 1.55rem; margin: 0 0 12px; }
+    main > .brand-logo { margin-bottom: 16px; }
+    dd { color: #ffc59d; }
+    dl { display: grid; gap: 12px; margin-block: 22px; }
+    dt { color: #dfcbe2; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    #payment-amount { font-size: 2.2rem; font-weight: 750; }
+    button { width: 100%; padding: 13px; border: 0; border-radius: 9px; background: #ffc59d; color: #24142b; font: inherit; font-weight: 700; }
+    button:disabled { opacity: .6; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+  </style>
+  <script src="/demo-payment.js" defer></script>
+  <link rel="stylesheet" href="/brand.css">
+</head>
+<body>
+  <main>
+    <span class="brand-logo"><img src="/images/bb-cinema-logo.png" alt="BB Cinema" width="2000" height="2000"></span>
+    <h1>Thanh toán mô phỏng · Không trừ tiền</h1>
+    <dl id="payment-details" hidden>
+      <div><dt>Mã đơn</dt><dd id="payment-code"></dd></div>
+      <div><dt>Số tiền mô phỏng</dt><dd id="payment-amount"></dd></div>
+    </dl>
+    <p id="payment-status" role="status" aria-live="polite">Đang tải thông tin đơn…</p>
+    <button type="button" id="payment-confirm" hidden>Xác nhận thanh toán mô phỏng</button>
+  </main>
+</body>
+</html>

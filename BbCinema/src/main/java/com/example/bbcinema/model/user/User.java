@@ -31,6 +31,9 @@ public class User {
     @JoinColumn(name = "assigned_cinema_id")
     private Cinema assignedCinema;
 
+    @Column(name = "work_position", length = 80)
+    private String workPosition;
+
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
 
@@ -42,6 +45,21 @@ public class User {
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+
+    @Column(name = "password_reset_hash", unique = true, length = 64)
+    private String passwordResetHash;
+
+    @Column(name = "password_reset_expires")
+    private LocalDateTime passwordResetExpires;
+
+    @Column(name = "password_otp_hash", length = 100)
+    private String passwordOtpHash;
+
+    @Column(name = "password_otp_expires")
+    private LocalDateTime passwordOtpExpires;
+
+    @Column(name = "password_otp_attempts")
+    private Integer passwordOtpAttempts;
 
     private LocalDate dob;
 

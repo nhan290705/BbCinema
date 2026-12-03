@@ -76,12 +76,58 @@ public class DemoDataService {
         // The same ordered room locks are used by the scheduling service when a showtime changes rooms.
         for (Auditorium room : demoRooms) em.refresh(room, LockModeType.PESSIMISTIC_WRITE);
         for (Auditorium room : demoRooms) createSeatsIfEmpty(room, standard, vip, couple, added);
+        demoRooms.stream().map(Auditorium::getCinema).distinct().forEach(this::seedCombos);
+        seedVoucher(today);
         createShowtimes(demoRooms, demoMovies, today, added);
         SeedReport report = added.report();
         log.info("Bbcinema demo data: added {} provinces, {} cinemas, {} rooms, {} seats, {} genres, {} movies, {} showtimes, {} admin accounts",
                 report.provinces(), report.cinemas(), report.auditoriums(), report.seats(), report.genres(),
                 report.movies(), report.showtimes(), report.adminAccounts());
         return report;
+    }
+
+    private void seedCombos(Cinema cinema) {
+        seedCombo(cinema, "BB-DEMO-ONE", "Combo Một Mình", 69000);
+        seedCombo(cinema, "BB-DEMO-PAIR", "Combo Cặp Đôi", 99000);
+        seedCombo(cinema, "BB-DEMO-GROUP", "Combo Hội Bạn", 149000);
+    }
+
+    private void seedCombo(Cinema cinema, String sku, String name, long price) {
+        var product = em.createQuery("from Product p where p.sku = :sku", com.example.bbcinema.model.fnb.Product.class)
+                .setParameter("sku", sku).getResultStream().findFirst().orElseGet(() -> {
+                    var item = new com.example.bbcinema.model.fnb.Product();
+                    item.setSku(sku);
+                    item.setName(name);
+                    item.setCategory(com.example.bbcinema.enums.ProductCategory.COMBO);
+                    item.setIsCombo(true);
+                    item.setPrice(BigDecimal.valueOf(price));
+                    em.persist(item);
+                    return item;
+                });
+        if (em.createQuery("select count(i) from CinemaInventory i where i.cinema = :cinema and i.product = :product", Long.class)
+                .setParameter("cinema", cinema).setParameter("product", product).getSingleResult() == 0) {
+            var inventory = new com.example.bbcinema.model.fnb.CinemaInventory();
+            inventory.setCinema(cinema);
+            inventory.setProduct(product);
+            inventory.setStockQuantity(100);
+            em.persist(inventory);
+        }
+    }
+
+    private void seedVoucher(LocalDate today) {
+        if (em.createQuery("select count(p) from Promotion p where p.promoCode = 'BBCINEMA10'", Long.class)
+                .getSingleResult() != 0) return;
+        var promo = new com.example.bbcinema.model.fnb.Promotion();
+        promo.setPromoCode("BBCINEMA10");
+        promo.setTitle("Giảm 10% cho đơn từ 100.000 đ");
+        promo.setDiscountType("PERCENTAGE");
+        promo.setDiscountValue(BigDecimal.TEN);
+        promo.setMaxDiscountAmount(BigDecimal.valueOf(30000));
+        promo.setConditionsJson("{\"minimumSubtotal\":100000}");
+        promo.setStartDate(today.atStartOfDay());
+        promo.setEndDate(today.plusYears(1).atStartOfDay());
+        promo.setApprovalStatus(com.example.bbcinema.enums.ApprovalStatus.APPROVED);
+        em.persist(promo);
     }
 
     private void createAdminIfMissing(Counts added) {

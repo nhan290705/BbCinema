@@ -38,20 +38,39 @@ public class SecurityConfig {
             .csrf(c -> c.csrfTokenRepository(csrf))
             .requestCache(c -> c.disable())
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/admin/banners", "/admin/schedule-proposals", "/admin-catalog-approvals.html", "/admin-offers.html").hasRole("ADMIN")
+                .requestMatchers("/staff").hasRole("STAFF")
+                .requestMatchers("/manager/operations", "/manager-catalog-approvals.html").hasRole("MANAGER")
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                     "/", "/login", "/register", "/login.html", "/register.html", "/auth.css", "/auth.js", "/auth-art.svg",
+                    "/brand.css", "/images/LogoBb.png", "/catalog-approvals.js", "/catalog-approvals.css",
+                    "/home", "/customer/**", "/images/**",
                     "/admin.html", "/admin.css", "/admin-shell.js", "/admin-dashboard.js",
+                    "/admin-employees.html", "/admin-employees.js", "/admin-employees.css",
+                    "/admin-offers.js", "/admin-offers.css",
                     "/cinema-management.html", "/cinema-management.css", "/cinema-management.js",
                     "/seat-layout-editor.css", "/seat-layout-editor.js",
                     "/movie-management.html", "/movies.css", "/movies.js", "/movie-media.js",
                     "/showtime-management.html", "/showtimes.css", "/showtimes.js",
                     "/api/auth/csrf", "/api/auth/register", "/api/auth/login", "/error").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/movies", "/api/movies/*", "/api/genres").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/api/movies", "/api/movies/*", "/api/genres").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/showtimes", "/api/showtimes/**").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/api/showtimes", "/api/showtimes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/pay/demo/*", "/demo-payment.html", "/demo-payment.js",
+                    "/api/pay/demo/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/pay/demo/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/movies/now-showing", "/api/movies/coming-soon",
+                    "/api/movies/list-cinemahomepage", "/api/showtimes").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/offers/catalog", "/api/offers/validate").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/password-reset", "/api/auth/password-reset/verify", "/api/auth/password-reset/confirm").permitAll()
+                .requestMatchers("/api/showtimes/*/seat-map", "/api/showtimes/*/booking-sessions",
+                    "/api/booking-sessions/**").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.HEAD, "/api/movies/now-showing").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/banners").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/api/banners").permitAll()
                 .requestMatchers(HttpMethod.GET, "/demo/posters/**", "/uploads/posters/**").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/demo/posters/**", "/uploads/posters/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/cinemas", "/api/cinemas/**", "/api/auditoriums", "/api/auditoriums/**")
+                    .access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager("isAuthenticated() and !hasRole('MANAGER')"))
+                .requestMatchers(HttpMethod.HEAD, "/api/cinemas", "/api/cinemas/**", "/api/auditoriums", "/api/auditoriums/**")
+                    .access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager("isAuthenticated() and !hasRole('MANAGER')"))
                 .requestMatchers(HttpMethod.GET, managementPaths).authenticated()
                 .requestMatchers(HttpMethod.HEAD, managementPaths).authenticated()
                 .requestMatchers(managementPaths).hasRole("ADMIN")

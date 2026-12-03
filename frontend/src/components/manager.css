@@ -1,0 +1,116 @@
+.manager-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+  gap: 12px;
+}
+.manager-metrics button {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid #cfe6d8;
+  border-radius: 11px;
+  background: #ecf7ef;
+  color: #205647;
+}
+.manager-metrics button:hover {
+  background: #d9f0e2;
+}
+.manager-metrics strong {
+  font-size: 1.65rem;
+}
+.manager-table-scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+.manager-table {
+  border-collapse: collapse;
+  min-width: 620px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+}
+.manager-table th, .manager-table td {
+  padding: 10px;
+  border-bottom: 1px solid #deebe2;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.manager-table th {
+  background: #f0f6f0;
+  color: #245644;
+  font-weight: 650;
+}
+.manager-table small {
+  color: #4f6e61;
+}
+.manager-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.manager-table .button {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.manager-alert {
+  margin: 5px 0;
+  color: #88492a;
+  font-weight: 650;
+}
+.manager-action-form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 12px;
+}
+.manager-action-form > .field, .manager-action-form > .staff-fields {
+  width: 100%;
+}
+.manager-revenue-card {
+  margin: 18px 0 22px;
+  padding: 18px;
+  border: 1px solid #dcefeb;
+  border-radius: 13px;
+  background: #fff;
+}
+.manager-revenue-heading, .manager-section-heading, .manager-revenue-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.manager-revenue-heading h3, .manager-section-heading h2 { margin: 0 0 5px; }
+.manager-revenue-heading p { margin: 0; color: #67837e; font-size: .85rem; }
+.manager-revenue-heading > strong { color: #245f59; font-size: 1.2rem; }
+.manager-revenue-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10px, 1fr));
+  align-items: end;
+  gap: 4px;
+  height: 170px;
+  margin: 16px 0 10px;
+  padding: 10px 8px 0;
+  border-bottom: 1px solid #dcefeb;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 39px, #edf5f3 40px);
+}
+.manager-revenue-bar { display: grid; grid-template-rows: minmax(0, 1fr) 18px; align-items: end; height: 100%; min-width: 0; }
+.manager-revenue-bar i { display: block; min-height: 3px; border-radius: 5px 5px 0 0; background: #83dcd3; transition: background .15s; }
+.manager-revenue-bar:hover i { background: #34aa9e; }
+.manager-revenue-bar small { align-self: center; color: #78918d; font-size: .62rem; text-align: center; }
+.manager-revenue-legend { justify-content: flex-start; gap: 22px; color: #55736f; font-size: .82rem; }
+.manager-revenue-legend b { margin-left: 6px; color: #214f49; }
+.manager-section-heading { margin-bottom: 12px; flex-wrap: wrap; }
+.manager-date-range { grid-template-columns: repeat(2, minmax(130px, 1fr)); min-width: min(100%, 320px); margin: 0; }
+.manager-actions { max-width: 330px; }
+.manager-table td small { color: #728b86; }
+@media (max-width: 600px) {
+  .manager-revenue-legend { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .manager-revenue-chart { height: 130px; gap: 2px; }
+  .manager-section-heading { align-items: flex-start; }
+}
+body[data-admin-page="schedule-proposals"]:not(.admin-ready) #root {
+  visibility: hidden;
+}

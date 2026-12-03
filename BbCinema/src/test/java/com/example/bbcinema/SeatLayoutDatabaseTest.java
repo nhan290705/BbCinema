@@ -55,6 +55,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @WithMockUser(username = "seat-layout-test", roles = "ADMIN")
 class SeatLayoutDatabaseTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired com.example.bbcinema.service.SeatLayoutService creation;
+
     private static final LocalDateTime NOW = LocalDateTime.of(2040, 1, 1, 7, 0);
 
     @Configuration(proxyBeanMethods = false)
@@ -134,10 +138,8 @@ class SeatLayoutDatabaseTest {
         input(cosmetic, fixture.a1()).put("status", "BROKEN");
         save(fixture.roomId(), cosmetic);
 
-        JsonNode copy = mapper.readTree(mvc.perform(post("/api/admin/auditoriums/" + fixture.roomId() + "/copy-layout")
-                        .with(csrf()).contentType("application/json").content(mapper.writeValueAsString(
-                                Map.of("cinemaId", fixture.cinemaId(), "name", "Phòng bản sao " + fixture.suffix()))))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode copy = mapper.valueToTree(creation.copyLayout(fixture.roomId(),
+                new com.example.bbcinema.dto.SeatLayoutDtos.CopyLayoutRequest(fixture.cinemaId(), "Phòng bản sao " + fixture.suffix())));
         trackLayout(copy);
         assertNotEquals(fixture.roomId(), copy.path("auditoriumId").asLong());
         assertTrue(copy.path("structureEditable").asBoolean());

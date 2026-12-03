@@ -3,7 +3,6 @@ package com.example.bbcinema;
 import com.example.bbcinema.config.PasswordConfig;
 import com.example.bbcinema.controller.ApiExceptionHandler;
 import com.example.bbcinema.controller.MovieAdminController;
-import com.example.bbcinema.controller.MovieCatalogController;
 import com.example.bbcinema.controller.MoviePosterController;
 import com.example.bbcinema.enums.MovieStatus;
 import com.example.bbcinema.model.movie.Genre;
@@ -59,10 +58,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(MovieManagementTest.Config.class)
 @WebAppConfiguration
 class MovieManagementTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired MovieManagementService creation;
+
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({SecurityConfig.class, PasswordConfig.class, MovieCatalogController.class,
+    @Import({SecurityConfig.class, PasswordConfig.class,
             MovieAdminController.class, MoviePosterController.class, MovieManagementService.class, ApiExceptionHandler.class})
     static class Config {
         static Path posterDirectory;
@@ -151,14 +154,14 @@ class MovieManagementTest {
     }
 
     @Test
-    void guestsCanViewCatalogGenresAndCompleteMovieDetail() throws Exception {
-        mvc.perform(get("/api/movies")).andExpect(status().isOk())
+    void adminCanViewMoviesGenresAndCompleteMovieDetail() throws Exception {
+        mvc.perform(get("/api/admin/movies").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(10))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.page").value(0));
-        mvc.perform(get("/api/genres")).andExpect(status().isOk())
+        mvc.perform(get("/api/admin/genres").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
-        mvc.perform(get("/api/movies/10")).andExpect(status().isOk())
+        mvc.perform(get("/api/admin/movies/10").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value("Nội dung phim"))
                 .andExpect(jsonPath("$.durationMinutes").value(110))
                 .andExpect(jsonPath("$.ageRating").value("T13"))
@@ -168,51 +171,55 @@ class MovieManagementTest {
     }
 
     @Test
-    void hiddenMovieCannotBeReadByCustomerButAdminCanReadIt() throws Exception {
-        movie.setStatus(MovieStatus.HIDDEN);
-        mvc.perform(get("/api/movies/10")).andExpect(status().isNotFound());
-        mvc.perform(get("/api/movies/10").with(user("customer").roles("CUSTOMER")))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/api/admin/movies/10").with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("HIDDEN"));
-        mvc.perform(get("/api/movies").param("status", "HIDDEN"))
-                .andExpect(status().isBadRequest());
+    void removedCustomerCatalogRoutesAreNotRegistered() throws Exception {
+        for (String path : List.of("/api/movies", "/api/movies/10", "/api/genres")) {
+            mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
+            mvc.perform(head(path).with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
+        }
     }
 
     @Test
     void adminCanListHiddenFilmsAndPaginationIsBounded() throws Exception {
+        movie.setStatus(MovieStatus.HIDDEN);
+        mvc.perform(get("/api/admin/movies/10").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("HIDDEN"));
         mvc.perform(get("/api/admin/movies").param("status", "HIDDEN").param("page", "2").param("size", "5")
                 .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.size").value(5));
         verify(movies).findAll(any(Specification.class), argThat((Pageable p) -> p.getPageNumber() == 2 && p.getPageSize() == 5));
-        mvc.perform(get("/api/movies").param("page", "-1")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/movies").param("size", "0")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/movies").param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/movies").with(user("admin").roles("ADMIN")).param("page", "-1"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/movies").with(user("admin").roles("ADMIN")).param("size", "0"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/movies").with(user("admin").roles("ADMIN")).param("size", "101"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void managementRequiresAdminAndCsrf() throws Exception {
         String body = mapper.writeValueAsString(validBody());
         mvc.perform(get("/api/admin/movies")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/genres")).andExpect(status().isUnauthorized());
         for (String role : List.of("CUSTOMER", "STAFF", "MANAGER")) {
-            mvc.perform(post("/api/admin/movies").with(user("account").roles(role)).with(csrf())
+            mvc.perform(post("/api/admin/movies").param("cinemaId", "10").with(user("account").roles(role)).with(csrf())
                     .contentType("application/json").content(body)).andExpect(status().isForbidden());
             mvc.perform(get("/api/admin/movies/10").with(user("account").roles(role)))
                     .andExpect(status().isForbidden());
+            mvc.perform(get("/api/admin/genres").with(user("account").roles(role)))
+                    .andExpect(status().isForbidden());
         }
-        mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN"))
+        mvc.perform(post("/api/admin/movies").param("cinemaId", "10").with(user("admin").roles("ADMIN"))
                 .contentType("application/json").content(body)).andExpect(status().isForbidden());
         verify(movies, never()).save(any());
     }
 
     @Test
     void createsMovieWithMultipleExistingGenresAndAllMetadata() throws Exception {
-        mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType("application/json").content(mapper.writeValueAsString(validBody())))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(11))
-                .andExpect(jsonPath("$.genres.length()").value(2))
-                .andExpect(jsonPath("$.director").value("Đạo diễn B"));
+        var created = creation.createMovie(movieRequest(validBody()));
+        assertEquals(11L, created.id());
+        assertEquals(2, created.genres().size());
+        assertEquals("Đạo diễn B", created.director());
         verify(movies).save(argThat(m -> m.getTitle().equals("Phim mới") && m.getDurationMinutes() == 120
                 && m.getAgeRating().equals("T16") && m.getStatus() == MovieStatus.COMING_SOON
                 && m.getReleaseDate().equals(LocalDate.of(2027, 2, 1))
@@ -237,9 +244,8 @@ class MovieManagementTest {
     @Test
     void unknownGenrePreventsMovieSave() throws Exception {
         Map<String, Object> body = validBody(); body.put("genreIds", List.of(1, 999));
-        mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType("application/json").content(mapper.writeValueAsString(body)))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").exists());
+        assertEquals(404, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> creation.createMovie(movieRequest(body))).getStatusCode().value());
         verify(movies, never()).save(any());
     }
 
@@ -250,11 +256,11 @@ class MovieManagementTest {
                 Map.entry("ageRating", "R99"), Map.entry("genreIds", List.of()),
                 Map.entry("posterUrl", "javascript:alert(1)"), Map.entry("trailerUrl", "file:///C:/private.txt"))) {
             Map<String, Object> body = validBody(); body.put(invalid.getKey(), invalid.getValue());
-            mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN")).with(csrf())
+            mvc.perform(post("/api/admin/movies").param("cinemaId", "10").with(user("admin").roles("ADMIN")).with(csrf())
                     .contentType("application/json").content(mapper.writeValueAsString(body)))
                     .andExpect(status().isBadRequest());
         }
-        mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN")).with(csrf())
+        mvc.perform(post("/api/admin/movies").param("cinemaId", "10").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors").exists());
         verify(movies, never()).save(any());
@@ -311,18 +317,23 @@ class MovieManagementTest {
         mvc.perform(post("/api/admin/genres").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content("{\"genreName\":\" \"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/movies/999")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/movies/999").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound());
         mvc.perform(put("/api/admin/movies/999").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(mapper.writeValueAsString(validBody())))
                 .andExpect(status().isNotFound());
         mvc.perform(delete("/api/admin/genres/999").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/movies").param("status", "UNKNOWN"))
+        mvc.perform(get("/api/admin/movies").with(user("admin").roles("ADMIN")).param("status", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
     }
 
     private MockMultipartFile moviePart(Map<String, Object> body) throws Exception {
         return new MockMultipartFile("movie", "movie.json", "application/json", mapper.writeValueAsBytes(body));
+    }
+
+    private com.example.bbcinema.dto.MovieDtos.MovieRequest movieRequest(Map<String, Object> body) {
+        return mapper.convertValue(body, com.example.bbcinema.dto.MovieDtos.MovieRequest.class);
     }
 
     private MockMultipartFile imagePart(String name) throws Exception {
@@ -334,11 +345,9 @@ class MovieManagementTest {
     @Test
     void multipartStoresRealImageAndSavesOnlyPublicPathWithNormalizedTrailer() throws Exception {
         Map<String, Object> body = validBody(); body.put("trailerUrl", "https://youtu.be/M7lc1UVf-VE?si=tracking");
-        String json = mvc.perform(multipart("/api/admin/movies").file(moviePart(body)).file(imagePart("../../unsafe.png"))
-                .with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.trailerUrl").value("https://www.youtube.com/watch?v=M7lc1UVf-VE"))
-                .andReturn().getResponse().getContentAsString();
-        String url = mapper.readTree(json).path("posterUrl").asText(); createdPosters.add(url);
+        var created = creation.createMovie(movieRequest(body), imagePart("../../unsafe.png"));
+        assertEquals("https://www.youtube.com/watch?v=M7lc1UVf-VE", created.trailerUrl());
+        String url = created.posterUrl(); createdPosters.add(url);
         assertTrue(url.matches("/uploads/posters/[a-f0-9]{32}\\.jpg"));
         verify(movies).save(argThat(m -> url.equals(m.getPosterUrl())));
         mvc.perform(get(url)).andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
@@ -376,12 +385,12 @@ class MovieManagementTest {
                 new MockMultipartFile("poster", "fake.png", "image/png", "<script>alert(1)</script>".getBytes()),
                 new MockMultipartFile("poster", "vector.svg", "image/svg+xml", "<svg/>".getBytes()),
                 new MockMultipartFile("poster", "empty.jpg", "image/jpeg", new byte[0]))) {
-            mvc.perform(multipart("/api/admin/movies").file(moviePart(validBody())).file(file)
-                    .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isBadRequest());
+            assertEquals(400, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> creation.createMovie(movieRequest(validBody()), file)).getStatusCode().value());
         }
-        mvc.perform(multipart("/api/admin/movies").file(moviePart(validBody()))
-                .file(new MockMultipartFile("poster", "big.jpg", "image/jpeg", new byte[(int) MoviePosterStorage.MAX_BYTES + 1]))
-                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isPayloadTooLarge());
+        var large = new MockMultipartFile("poster", "big.jpg", "image/jpeg", new byte[(int) MoviePosterStorage.MAX_BYTES + 1]);
+        assertEquals(413, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> creation.createMovie(movieRequest(validBody()), large)).getStatusCode().value());
         verify(movies, never()).save(any());
         try (var files = Files.list(Config.posterDirectory)) { assertEquals(0, files.count()); }
     }
@@ -390,10 +399,10 @@ class MovieManagementTest {
     void failedDatabaseWriteRemovesNewFileAndBadMetadataDoesNotUpload() throws Exception {
         Map<String, Object> invalid = validBody(); invalid.put("title", " ");
         mvc.perform(multipart("/api/admin/movies").file(moviePart(invalid)).file(imagePart("valid.jpg"))
-                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isBadRequest());
+                .param("cinemaId", "10").with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isBadRequest());
         when(movies.save(any(Movie.class))).thenThrow(new org.springframework.dao.DataIntegrityViolationException("test"));
-        mvc.perform(multipart("/api/admin/movies").file(moviePart(validBody())).file(imagePart("valid.jpg"))
-                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> creation.createMovie(movieRequest(validBody()), imagePart("valid.jpg")));
         try (var files = Files.list(Config.posterDirectory)) { assertEquals(0, files.count()); }
     }
 
@@ -401,8 +410,8 @@ class MovieManagementTest {
     void rejectsMalformedYoutubeAndCredentialLinksAndDoesNotExposeArbitraryFiles() throws Exception {
         for (String url : List.of("https://www.youtube.com/watch?v=bad", "https://youtube.com/playlist?list=abc", "https://user:pass@example.com/video.mp4")) {
             Map<String, Object> body = validBody(); body.put("trailerUrl", url);
-            mvc.perform(post("/api/admin/movies").with(user("admin").roles("ADMIN")).with(csrf())
-                    .contentType("application/json").content(mapper.writeValueAsBytes(body))).andExpect(status().isBadRequest());
+            assertEquals(400, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> creation.createMovie(movieRequest(body))).getStatusCode().value());
         }
         mvc.perform(get("/uploads/posters/application.properties")).andExpect(status().isNotFound());
         mvc.perform(get("/uploads/posters/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg")).andExpect(status().isNotFound());

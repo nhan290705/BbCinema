@@ -7,6 +7,8 @@ import java.util.Optional;
 public interface OrderProductRepository
         extends JpaRepository<OrderProduct, Long> {
 
+    java.util.List<OrderProduct> findByOrderIdOrderById(Long orderId);
+
     @Override
     Optional<OrderProduct> findById(Long id);
 }

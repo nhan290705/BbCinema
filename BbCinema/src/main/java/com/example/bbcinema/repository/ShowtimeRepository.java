@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface ShowtimeRepository extends JpaRepository<Showtime, Long>, JpaSpecificationExecutor<Showtime> {
@@ -32,4 +33,46 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long>, JpaSp
 
     @Override
     Optional<Showtime> findById(Long id);
+
+    List<Showtime> findAllByAuditorium_Cinema_IdAndMovie_IdOrderByStartTimeAsc(
+            Long cinemaId,
+            Long movieId
+    );
+
+    @Query("""
+            select distinct s.movie.id from Showtime s
+            where s.auditorium.cinema.id = :cinemaId and s.startTime > :now
+              and s.status = com.example.bbcinema.enums.ShowtimeStatus.OPEN_FOR_SALE
+              and s.auditorium.status = com.example.bbcinema.enums.AuditoriumStatus.ACTIVE
+              and s.auditorium.cinema.status = com.example.bbcinema.enums.CinemaStatus.ACTIVE
+              and s.movie.status in (com.example.bbcinema.enums.MovieStatus.NOW_SHOWING, com.example.bbcinema.enums.MovieStatus.COMING_SOON)
+            """)
+    List<Long> findOnSaleMovieIds(@Param("cinemaId") Long cinemaId, @Param("now") LocalDateTime now);
+
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM seats s
+            WHERE s.auditorium_id = :auditoriumId
+              AND s.status = 'AVAILABLE'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tickets t
+                  WHERE t.showtime_id = :showtimeId
+                    AND t.seat_id = s.id
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM seat_holds h
+                  WHERE h.showtime_id = :showtimeId
+                    AND h.seat_id = s.id
+                    AND h.status = 'HOLDING'
+                    AND h.expires_at > :now
+              )
+            """, nativeQuery = true)
+    int countAvailableSeats(
+            @Param("auditoriumId") Long auditoriumId,
+            @Param("showtimeId") Long showtimeId,
+            @Param("now") LocalDateTime now
+    );
+
 }

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Combo và dịch vụ · Bbcinema Admin</title>
+  <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/admin-offers.css">
+  <script src="/admin-shell.js" defer></script>
+  <script src="/admin-offers.js" defer></script>
+</head>
+<body class="admin-workspace" data-admin-page="offers">
+  <main class="offers-main">
+    <header class="offers-intro"><p class="admin-eyebrow">BBCINEMA · KINH DOANH</p><h2>Thêm niềm vui vào mỗi cuộc hẹn.</h2><p>Tạo mã ưu đãi cho khách hàng và quản lý combo bắp nước, dịch vụ tại rạp.</p></header>
+    <section class="offers-view active" data-view="products">
+      <div class="offers-columns">
+        <section class="admin-card offers-editor"><div class="admin-section-title"><div><p class="admin-eyebrow">DANH MỤC SẢN PHẨM</p><h2 id="product-form-title">Thêm combo hoặc dịch vụ</h2></div></div>
+          <form id="product-form"><input type="hidden" name="id"><label>Mã sản phẩm<input name="sku" maxlength="50" required placeholder="VD: COMBO-01"></label><label>Tên hiển thị<input name="name" maxlength="150" required placeholder="Combo cặp đôi"></label><label>Loại<select name="category" required><option value="COMBO">Combo</option><option value="POPCORN">Bắp</option><option value="DRINK">Nước uống</option><option value="SNACK">Đồ ăn nhẹ</option><option value="SERVICE">Dịch vụ</option></select></label><label>Giá bán (₫)<input name="price" type="number" min="0" step="1000" required placeholder="99000"></label><label class="offers-wide">Ảnh minh họa (URL)<input name="imageUrl" type="url" maxlength="500" placeholder="https://..."></label><label>Trạng thái<select name="status"><option value="ACTIVE">Đang bán</option><option value="OUT_OF_STOCK">Tạm hết hàng</option><option value="DISCONTINUED">Ngừng bán</option></select></label><label class="offers-check"><input name="isCombo" type="checkbox"> Là combo mặc định</label><p class="field-hint offers-wide">Sửa tên và giá combo không làm thay đổi số lượng tồn tại các rạp.</p><div class="offers-actions offers-wide"><button type="submit" id="product-submit">Lưu sản phẩm</button><button type="button" class="secondary" id="product-cancel" hidden>Hủy sửa</button></div><p class="offers-message offers-wide" id="product-message" role="status" hidden></p></form>
+        </section>
+        <section class="admin-card"><div class="admin-section-title"><div><p class="admin-eyebrow">ĐANG CUNG CẤP</p><h2>Combo & dịch vụ</h2></div><button class="quiet" type="button" id="products-refresh">Tải lại</button></div><div class="offers-list" id="products-list"><p class="admin-empty">Đang tải sản phẩm…</p></div></section>
+      </div>
+    </section>
+    <section class="offers-view" data-view="vouchers">
+      <div class="offers-columns">
+        <section class="admin-card offers-editor"><div class="admin-section-title"><div><p class="admin-eyebrow">TẠO MÃ KHÁCH CÓ THỂ NHẬP</p><h2>Tạo voucher khuyến mãi</h2></div></div>
+          <form id="voucher-form"><label>Mã voucher<input name="promoCode" maxlength="50" required placeholder="VD: BAPNUOC20" autocapitalize="characters"></label><label>Tên chương trình<input name="title" maxlength="200" required placeholder="Giảm giá cuối tuần"></label><label>Hình thức giảm<select name="discountType"><option value="PERCENTAGE">Theo phần trăm (%)</option><option value="FIXED_AMOUNT">Số tiền cố định (₫)</option></select></label><label>Mức giảm<input name="discountValue" type="number" min="0.01" step="0.01" required></label><label>Giảm tối đa (₫)<input name="maxDiscountAmount" type="number" min="0" step="1000" placeholder="Không giới hạn"></label><label>Số lượt sử dụng tối đa<input name="usageLimit" type="number" min="1" step="1" placeholder="Không giới hạn"></label><label>Thời điểm bắt đầu<input name="startDate" type="datetime-local" required></label><label>Thời điểm kết thúc<input name="endDate" type="datetime-local" required></label><p class="field-hint offers-wide">Mã voucher được chuẩn hóa thành chữ in hoa để khách nhập khi đặt vé.</p><div class="offers-actions offers-wide"><button type="submit" id="voucher-submit">Tạo voucher</button></div><p class="offers-message offers-wide" id="voucher-message" role="status" hidden></p></form>
+        </section>
+        <section class="admin-card"><div class="admin-section-title"><div><p class="admin-eyebrow">ƯU ĐÃI CỦA RẠP</p><h2>Voucher đã tạo</h2></div><button class="quiet" type="button" id="vouchers-refresh">Tải lại</button></div><div class="offers-list" id="vouchers-list"><p class="admin-empty">Đang tải voucher…</p></div></section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

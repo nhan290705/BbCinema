@@ -66,6 +66,26 @@ class AuthPageTest {
     }
 
     @Test
+    void customerHomeRequiresAnExistingSession() throws Exception {
+        mvc.perform(get("/home")).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/home").with(user("customer").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
+    }
+
+    @Test
+    void roleWorkspacesRequireTheirOwnRole() throws Exception {
+        mvc.perform(get("/admin/banners")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/banners").with(user("staff").roles("STAFF")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/banners").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
+        mvc.perform(get("/staff").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/staff").with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
+    }
+
+    @Test
     void anonymousBrowserCanLoadBothFormsAndTheirAssets() throws Exception {
         mvc.perform(get("/login.html")).andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("text/html"));
         mvc.perform(get("/register.html")).andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("text/html"));

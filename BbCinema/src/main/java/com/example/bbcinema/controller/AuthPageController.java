@@ -1,5 +1,6 @@
 package com.example.bbcinema.controller;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -13,4 +14,15 @@ public class AuthPageController {
 
     @GetMapping("/register")
     public String register() { return "forward:/register.html"; }
+
+    @GetMapping("/home")
+    public String customerHome(Authentication auth) {
+        return auth == null || !auth.isAuthenticated() ? "redirect:/login" : "forward:/customer/index.html";
+    }
+
+    @GetMapping("/manager-catalog-approvals.html")
+    public String managerApprovals() { return "redirect:/manager/operations#approvals"; }
+
+    @GetMapping({"/staff", "/admin/banners", "/manager/operations", "/admin/schedule-proposals"})
+    public String frontend() { return "forward:/customer/index.html"; }
 }

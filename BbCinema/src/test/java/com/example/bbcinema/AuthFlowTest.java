@@ -31,19 +31,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthFlowTest {
     @Configuration @EnableWebMvc @EnableWebSecurity
     @Import({SecurityConfig.class, PasswordConfig.class, CustomUserDetailsService.class,
-        AuthService.class, AuthController.class, UserController.class, RolePageController.class, ApiExceptionHandler.class})
+        AuthService.class, AuthController.class, AdminEmployeeController.class, UserController.class, RolePageController.class, ApiExceptionHandler.class})
     static class Config {
         @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean CinemaRepository cinemas() { return mock(CinemaRepository.class); }
         @Bean RoleRepository roles() { return mock(RoleRepository.class); }
         @Bean ObjectMapper mapper() { return new ObjectMapper(); }
     }
     @Autowired WebApplicationContext context;
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
+    @Autowired CinemaRepository cinemas;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
     MockMvc mvc;
     @BeforeEach void setup() {
-        reset(users, roles);
+        reset(users, roles, cinemas);
         mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
     User account(String roleName) {
@@ -61,8 +63,9 @@ class AuthFlowTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.role").value(role.toUpperCase()))
                 .andExpect(jsonPath("$.redirectUrl").value(switch (role) {
                     case "Admin" -> "/admin.html";
-                    case "Manager" -> "/cinema-management.html";
-                    default -> null;
+                    case "Manager" -> "/manager/operations";
+                    case "Customer" -> "/home";
+                    default -> "/staff";
                 })).andReturn();
             MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
             mvc.perform(get("/api/users/me").session(session)).andExpect(status().isOk());
@@ -73,6 +76,77 @@ class AuthFlowTest {
         }
         mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
     }
+    @Test void adminCanCreateAdminManagerAndStaffAccountsThatCanLogIn() throws Exception {
+        var cinema = new com.example.bbcinema.model.cinema.Cinema();
+        cinema.setId(42L);
+        cinema.setStatus(com.example.bbcinema.enums.CinemaStatus.ACTIVE);
+        when(cinemas.findById(42L)).thenReturn(Optional.of(cinema));
+        for (String roleName : new String[]{"ADMIN", "MANAGER", "STAFF"}) {
+            Role role = new Role();
+            role.setRoleName(roleName);
+            String email = roleName.toLowerCase(java.util.Locale.ROOT) + "@example.com";
+            when(roles.findByRoleNameIgnoreCase(roleName)).thenReturn(Optional.of(role));
+            when(users.save(any(User.class))).thenAnswer(invocation -> {
+                User saved = invocation.getArgument(0);
+                saved.setId(9L);
+                when(users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(saved));
+                return saved;
+            });
+
+            String redirect = switch (roleName) {
+                case "ADMIN" -> "/admin.html";
+                case "MANAGER" -> "/manager/operations";
+                default -> "/staff";
+            };
+            String request = employeeBody(roleName, email);
+            if (roleName.equals("ADMIN")) request = request.replace("\"cinemaId\":42,", "");
+            var expectedCinema = roleName.equals("ADMIN") ? null : cinema;
+            mvc.perform(post("/api/admin/employees").with(csrf()).with(
+                    org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("admin").roles("ADMIN"))
+                    .contentType("application/json").content(request))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value(roleName))
+                    .andExpect(jsonPath("$.passwordHash").doesNotExist());
+            verify(users).save(argThat(u -> u.getRole() == role && u.getAssignedCinema() == expectedCinema
+                    && encoder.matches("Password123", u.getPasswordHash())));
+            mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                    .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.redirectUrl").value(redirect));
+        }
+    }
+
+    @Test void employeeCreationRejectsNonAdminsMissingCsrfDisallowedRolesAndDuplicates() throws Exception {
+        String path = "/api/admin/employees";
+        String body = employeeBody("STAFF", "staff@example.com");
+        var admin = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("admin").roles("ADMIN");
+        mvc.perform(post(path).with(csrf()).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"STAFF", "MANAGER", "CUSTOMER"}) {
+            mvc.perform(post(path).with(csrf()).with(
+                    org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("other").roles(role))
+                    .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        }
+        mvc.perform(post(path).with(admin).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        for (String role : new String[]{"ADMIN", "CUSTOMER"}) {
+            mvc.perform(post(path).with(admin).with(csrf()).contentType("application/json")
+                    .content(employeeBody(role, "other@example.com"))).andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(path).with(admin).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+        var cinema = new com.example.bbcinema.model.cinema.Cinema();
+        cinema.setStatus(com.example.bbcinema.enums.CinemaStatus.ACTIVE);
+        when(cinemas.findById(42L)).thenReturn(Optional.of(cinema));
+        when(users.existsByEmailIgnoreCase("staff@example.com")).thenReturn(true);
+        mvc.perform(post(path).with(admin).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        verify(users, never()).save(any());
+    }
+
+    private String employeeBody(String role, String email) {
+        return """
+                {"role":"%s","cinemaId":42,"account":{"fullName":"Nhân sự thử","email":"%s",
+                "phone":"0901234567","password":"Password123","confirmPassword":"Password123"}}
+                """.formatted(role, email);
+    }
+
     @Test void badPasswordDisabledAndCsrf() throws Exception {
         User user = account("Customer");
         mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
