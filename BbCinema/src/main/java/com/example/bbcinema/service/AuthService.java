@@ -3,6 +3,8 @@ package com.example.bbcinema.service;
 import com.example.bbcinema.dto.RegisterRequest;
 import com.example.bbcinema.enums.UserStatus;
 import com.example.bbcinema.model.user.Role;
+import com.example.bbcinema.model.cinema.Cinema;
+import com.example.bbcinema.dto.UserResponse;
 import com.example.bbcinema.model.user.User;
 import com.example.bbcinema.repository.RoleRepository;
 import com.example.bbcinema.repository.UserRepository;
@@ -34,6 +36,17 @@ public class AuthService {
 
     @Transactional
     public void register(RegisterRequest request) {
+        createUser(request, "Customer", null);
+    }
+
+    public enum EmployeeRole { ADMIN, MANAGER, STAFF }
+
+    @Transactional
+    public UserResponse createEmployee(RegisterRequest request, EmployeeRole role, Cinema cinema) {
+        return response(createUser(request, role.name(), cinema));
+    }
+
+    private User createUser(RegisterRequest request, String roleName, Cinema cinema) {
         String email = request.email()
                 .trim()
                 .toLowerCase(Locale.ROOT);
@@ -70,10 +83,8 @@ public class AuthService {
             );
         }
 
-        Role customerRole = roleRepository.findByRoleNameIgnoreCase("Customer")
-                .orElseThrow(() -> new IllegalStateException(
-                        "Chưa khởi tạo vai trò Customer"
-                ));
+        Role role = roleRepository.findByRoleNameIgnoreCase(roleName)
+                .orElseThrow(() -> new IllegalStateException("Chưa khởi tạo vai trò " + roleName));
 
         User user = new User();
         user.setFullName(request.fullName().trim());
@@ -82,7 +93,8 @@ public class AuthService {
         user.setPasswordHash(
                 passwordEncoder.encode(request.password())
         );
-        user.setRole(customerRole);
+        user.setRole(role);
+        user.setAssignedCinema(cinema);
         user.setStatus(UserStatus.ACTIVE);
         user.setCurrentPoints(0);
 
@@ -93,20 +105,24 @@ public class AuthService {
         // Gán thêm hạng thành viên mặc định tại đây
         // nếu tier_id trong DB bắt buộc có giá trị.
 
-        userRepository.save(user);
+        return userRepository.save(user);
     }
     @Transactional(readOnly = true)
-    public com.example.bbcinema.dto.UserResponse currentUser(String email) {
+    public UserResponse currentUser(String email) {
         User user = userRepository.findByEmailIgnoreCase(email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
+        return response(user);
+    }
+
+    private UserResponse response(User user) {
         String role = user.getRole().getRoleName().trim().toUpperCase(Locale.ROOT);
         String redirect = switch (role) {
             case "ADMIN" -> "/admin.html";
-            case "MANAGER" -> "/cinema-management.html";
-            // Chưa có giao diện riêng cho các vai trò này.
-            case "CUSTOMER", "STAFF" -> null;
+            case "MANAGER" -> "/manager/operations";
+            case "CUSTOMER" -> "/home";
+            case "STAFF" -> "/staff";
             default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vai trò không hợp lệ");
         };
-        return new com.example.bbcinema.dto.UserResponse(user.getId(), user.getFullName(), user.getEmail(), role, redirect);
+        return new UserResponse(user.getId(), user.getFullName(), user.getEmail(), role, redirect);
     }
 }

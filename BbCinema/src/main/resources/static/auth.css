@@ -9,3 +9,84 @@
 @media(max-width:860px){.page-header{max-width:560px;padding:27px 28px}.header-note{font-size:9px;letter-spacing:1px}.auth-shell{display:flex;flex-direction:column;gap:30px;max-width:560px;padding:5px 28px 18px;align-items:stretch}.auth-panel{align-self:center;max-width:420px;order:0;padding:17px 0 0}.cinema-scene,.register-page .cinema-scene{min-height:235px;order:1;border-radius:20px}.scene-content{padding:27px 28px}.scene-eyebrow{font-size:8px;margin-bottom:13px}.scene-title{font-size:31px;letter-spacing:-1px}.scene-title em{font-size:1.12em;letter-spacing:-1px}.scene-description{display:none}.scene-art{width:68%;left:auto;right:-5%;top:-128px;height:420px;object-fit:contain}.scene-footer{left:28px;right:28px;bottom:24px}.scene-footer p{font-size:8px}.scene-edition{font-size:8px}.scene-orbit{display:none}.page-footer{max-width:560px;padding:12px 28px 24px;font-size:9px}.footer-signature{display:none}.register-page .auth-panel{padding:13px 0 0}.register-page .cinema-scene{min-height:225px}.auth-panel h1{font-size:39px}.register-page .auth-panel h1{font-size:36px}}
 @media(max-width:420px){.page-header{padding:23px 22px}.brand{font-size:25px;gap:8px}.brand-mark{width:29px;height:29px}.header-note{max-width:105px;text-align:right;line-height:1.7;letter-spacing:.7px}.header-note::before{display:none}.auth-shell{padding:0 22px 18px}.intro{font-size:12px}.field input{font-size:16px}.auth-panel h1{font-size:36px}.scene-title{font-size:28px}.scene-eyebrow{letter-spacing:1.3px}.scene-content{padding:25px 24px}.scene-footer{left:24px;right:24px}.scene-art{right:-14%;width:78%;top:-115px}.page-footer{padding-left:22px;padding-right:22px}.form-switch{margin-top:24px}.register-page .fields{gap:13px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* The auth artwork is transparent, so the exact panel colour remains visible. */
+.auth-page .cinema-scene {
+  background: var(--tiffany);
+  color: #123c37;
+}
+.auth-page .cinema-scene::before { border-color: #155c5338; }
+.auth-page .scene-title em { color: #155f56; }
+.auth-page .scene-eyebrow,
+.auth-page .scene-description,
+.auth-page .scene-footer p,
+.auth-page .scene-footer strong,
+.auth-page .scene-edition { color: #092f2b; }
+.auth-page .scene-eyebrow::before { background: #377b71; }
+.auth-page .scene-orbit i { border-color: #236e6466; }
+
+.auth-panel [hidden] { display: none !important; }
+.forgot-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.forgot-row + .submit-button { margin-top: 12px; }
+.recovery-link {
+  padding: 3px 0;
+  background: transparent;
+  border: 0;
+  color: #0b645d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.recovery-link:hover { color: #103c37; }
+.recovery-link:focus-visible { outline: 2px solid #087d75; outline-offset: 4px; }
+.recovery-link:disabled { opacity: .65; cursor: default; }
+.recovery-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 15px; }
+.recovery-back, #recovery-start-over { display: block; margin-top: 19px; }
+
+.otp-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.otp-field legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #2f5048;
+}
+
+.otp-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(5px, 2vw, 10px);
+  max-width: 374px;
+}
+
+.otp-slots input {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid #a9cfc7;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: clamp(17px, 4vw, 24px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: background .18s, border-color .18s, box-shadow .18s;
+}
+
+.otp-slots input:focus {
+  border-color: var(--tiffany-dark);
+  outline: 0;
+  background: #edf9f6;
+  box-shadow: 0 0 0 2px var(--tiffany-dark);
+}

@@ -43,6 +43,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(CinemaManagementTest.Config.class)
 @WebAppConfiguration
 class CinemaManagementTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired com.example.bbcinema.service.CinemaManagementService creation;
+
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
@@ -168,8 +172,8 @@ class CinemaManagementTest {
     @Test
     void createsRoomForSelectedCinemaAndValidatesDimensions() throws Exception {
         String body = "{\"name\":\"Phòng 2\",\"totalRows\":3,\"totalCols\":4,\"status\":\"ACTIVE\"}";
-        mvc.perform(post("/api/cinemas/10/auditoriums").with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType("application/json").content(body)).andExpect(status().isCreated());
+        var created = creation.createAuditorium(10L, new com.example.bbcinema.dto.CinemaDtos.AuditoriumRequest("Phòng 2", 3, 4, AuditoriumStatus.ACTIVE));
+        assertEquals(10L, created.cinemaId());
         verify(auditoriums).save(argThat(a -> a.getCinema() == cinema && a.getTotalRows() == 3 && a.getTotalCols() == 4));
         mvc.perform(post("/api/cinemas/10/auditoriums").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(body.replace("\"totalRows\":3", "\"totalRows\":0")))

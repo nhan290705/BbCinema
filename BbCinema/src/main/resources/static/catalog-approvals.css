@@ -1,0 +1,27 @@
+.catalog-manager { margin: 0; background: #f2f9f6; color: #153f3a; font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+.catalog-manager .catalog-workspace { max-width: 1040px; margin: auto; padding: 26px clamp(16px, 4vw, 42px); }
+.catalog-workspace { color: #153f3a; }
+.catalog-workspace [hidden] { display: none !important; }
+.catalog-back { color: #17665a; display: inline-block; margin-bottom: 16px; }
+.catalog-intro { max-width: 66ch; }
+.catalog-box, .catalog-card { background: #fff; border: 1px solid #d4e8e1; border-radius: 14px; padding: clamp(16px, 3vw, 24px); margin-bottom: 15px; }
+.catalog-card h2 { margin: 0 0 5px; font-size: 18px; }
+.catalog-workspace .catalog-meta { color: #486e65; margin: 0 0 5px; }
+.catalog-proposal-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.catalog-workspace label { display: grid; gap: 5px; color: #244c43; font-size: 14px; font-weight: 600; }
+.catalog-workspace select, .catalog-workspace textarea { box-sizing: border-box; font: inherit; color: inherit; border: 1px solid #9cc6b9; border-radius: 8px; padding: 8px 10px; background: #fff; }
+.catalog-workspace textarea { width: 100%; resize: vertical; }
+.catalog-box form { display: grid; gap: 12px; }
+.catalog-box form button { justify-self: start; }
+.catalog-workspace .catalog-button { display: inline-flex; align-items: center; justify-content: center; width: fit-content; padding: 8px 14px; min-height: 40px; border: 1px solid #78bcae; border-radius: 8px; background: #b7ebdf; color: #123e35; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.catalog-workspace .catalog-button.secondary { background: #fff; }
+.catalog-workspace .catalog-button:disabled { opacity: .6; cursor: wait; }
+.catalog-workspace .catalog-button:focus-visible { outline: 2px solid #17665a; outline-offset: 3px; }
+.catalog-filter { width: fit-content; margin: 18px 0; }
+.catalog-review { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.catalog-review label { flex-basis: 100%; }
+.catalog-details { display: grid; grid-template-columns: minmax(90px, auto) minmax(0, 1fr); gap: 6px 16px; background: #f0faf6; padding: 12px; border-radius: 9px; }
+.catalog-details dt { font-weight: 650; }
+.catalog-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.catalog-workspace #catalog-feedback { padding: 10px 14px; border-radius: 8px; background: #d8f2e5; color: #184d3d; }
+.catalog-workspace #catalog-feedback.error { background: #fff0f1; color: #922e38; }

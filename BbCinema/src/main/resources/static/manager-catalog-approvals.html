@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duyệt nội dung · BB Cinema</title>
+  <link rel="icon" href="/images/bb-cinema-logo.png">
+  
+  <link rel="stylesheet" href="/catalog-approvals.css">
+  
+  <script src="/catalog-approvals.js" defer></script>
+</head>
+<body class="catalog-manager" data-catalog-role="manager">
+<main class="catalog-workspace">
+  <a class="catalog-back" href="/manager/operations">← Vận hành rạp</a>
+  <h1>Đề xuất và duyệt nội dung</h1>
+  <p class="catalog-intro">Gửi nhu cầu của rạp để Admin chuẩn bị. Kiểm tra thông tin và duyệt để nội dung có hiệu lực.</p>
+  <section class="catalog-box">
+    <h2>Gửi đề xuất cho Admin</h2>
+    <form id="catalog-propose">
+      <label>Loại nội dung<select name="kind" required>
+        <option value="MOVIE">Phim mới</option>
+        <option value="SHOWTIME">Suất chiếu mới</option>
+        <option value="ROOM">Phòng chiếu mới</option>
+      </select></label>
+      <fieldset id="catalog-slot" hidden disabled>
+        <legend>Khung giờ đề xuất</legend>
+        <label>Phim<select name="movieId" required><option value="">Chọn phim</option></select></label>
+        <label>Phòng<select name="auditoriumId" required><option value="">Chọn phòng</option></select></label>
+        <label>Giờ bắt đầu (giờ Việt Nam)<input name="startTime" type="datetime-local" required></label>
+        <p>Mỗi suất cần thêm 15 phút dọn phòng sau khi phim kết thúc.</p>
+      </fieldset>
+      <label>Nội dung đề xuất<textarea name="proposal" rows="4" maxlength="2000" required></textarea></label>
+      <button type="submit" class="catalog-button">Gửi đề xuất</button>
+    </form>
+  </section>
+  <label class="catalog-filter">Trạng thái
+  <select id="catalog-status">
+    <option value="">Tất cả</option>
+    <option value="DRAFT">Chờ Admin chuẩn bị</option>
+    <option value="PENDING_APPROVAL">Chờ quản lý rạp duyệt</option>
+    <option value="APPROVED">Đã duyệt</option>
+    <option value="REJECTED">Từ chối</option>
+  </select>
+</label>
+<div id="catalog-feedback" role="status" hidden></div>
+<section id="catalog-items" aria-label="Danh sách yêu cầu"><p>Đang tải…</p></section>
+</main>
+</body>
+</html>

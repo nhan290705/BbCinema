@@ -3,7 +3,6 @@ package com.example.bbcinema;
 import com.example.bbcinema.config.PasswordConfig;
 import com.example.bbcinema.controller.ApiExceptionHandler;
 import com.example.bbcinema.controller.ShowtimeAdminController;
-import com.example.bbcinema.controller.ShowtimeCatalogController;
 import com.example.bbcinema.enums.*;
 import com.example.bbcinema.model.cinema.*;
 import com.example.bbcinema.model.movie.Movie;
@@ -47,14 +46,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(ShowtimeManagementTest.Config.class)
 @WebAppConfiguration
 class ShowtimeManagementTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired com.example.bbcinema.service.ShowtimeManagementService creation;
+    @Autowired jakarta.validation.Validator validator;
+
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({SecurityConfig.class, PasswordConfig.class, ShowtimeCatalogController.class,
+    @Import({SecurityConfig.class, PasswordConfig.class,
             ShowtimeAdminController.class, ShowtimeManagementService.class, ApiExceptionHandler.class})
     static class Config {
         @Bean MovieRepository movies() { return mock(MovieRepository.class); }
-        @Bean CinemaRepository cinemas() { return mock(CinemaRepository.class); }
         @Bean AuditoriumRepository auditoriums() { return mock(AuditoriumRepository.class); }
         @Bean SeatRepository seats() { return mock(SeatRepository.class); }
         @Bean ShowtimeRepository showtimes() { return mock(ShowtimeRepository.class); }
@@ -68,7 +71,6 @@ class ShowtimeManagementTest {
 
     @Autowired WebApplicationContext context;
     @Autowired MovieRepository movies;
-    @Autowired CinemaRepository cinemas;
     @Autowired AuditoriumRepository auditoriums;
     @Autowired SeatRepository seats;
     @Autowired ShowtimeRepository showtimes;
@@ -86,7 +88,7 @@ class ShowtimeManagementTest {
 
     @BeforeEach
     void setup() {
-        reset(movies, cinemas, auditoriums, seats, showtimes, prices, tickets, holds);
+        reset(movies, auditoriums, seats, showtimes, prices, tickets, holds);
         mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
                 .apply(springSecurity()).build();
         movie = new Movie(); movie.setId(1L); movie.setTitle("Phim kiểm thử");
@@ -112,10 +114,6 @@ class ShowtimeManagementTest {
         storedPrices.put(30L, new ArrayList<>(List.of(price(showtime, standard, "100000"),
                 price(showtime, vip, "120000"), price(showtime, couple, "180000"))));
         when(movies.findById(1L)).thenReturn(Optional.of(movie));
-        when(cinemas.findById(10L)).thenReturn(Optional.of(cinema));
-        Cinema otherCinema = new Cinema(); otherCinema.setId(11L); otherCinema.setCinemaName("Rạp khác");
-        otherCinema.setStatus(CinemaStatus.ACTIVE);
-        when(cinemas.findById(11L)).thenReturn(Optional.of(otherCinema));
         when(auditoriums.findById(20L)).thenReturn(Optional.of(room));
         when(auditoriums.findByIdForUpdate(20L)).thenReturn(Optional.of(room));
         when(seats.findByAuditoriumIdOrderByGridYAscGridXAsc(20L)).thenAnswer(inv -> roomSeats);
@@ -167,9 +165,26 @@ class ShowtimeManagementTest {
         return body;
     }
     private void create(Map<String, Object> body, int expectedStatus) throws Exception {
+        com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest request;
+        try {
+            request = mapper.convertValue(body, com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest.class);
+        } catch (IllegalArgumentException malformed) {
+            assertInvalidCreateRequest(body, expectedStatus);
+            return;
+        }
+        if (!validator.validate(request).isEmpty()) {
+            assertInvalidCreateRequest(body, expectedStatus);
+        } else if (expectedStatus == 201) {
+            assertNotNull(creation.createShowtime(request).id());
+        } else {
+            var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> creation.createShowtime(request));
+            assertEquals(expectedStatus, failure.getStatusCode().value());
+        }
+    }
+    private void assertInvalidCreateRequest(Map<String, Object> body, int statusCode) throws Exception {
         mvc.perform(post("/api/admin/showtimes").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(mapper.writeValueAsString(body)))
-                .andExpect(status().is(expectedStatus));
+                .andExpect(status().is(statusCode));
     }
     private void patchStatus(String value, int expectedStatus) throws Exception {
         mvc.perform(patch("/api/admin/showtimes/30/status").with(user("admin").roles("ADMIN")).with(csrf())
@@ -178,34 +193,21 @@ class ShowtimeManagementTest {
     }
 
     @Test
-    void publicCanViewSaleAndSeatPricesWithoutSession() throws Exception {
-        mvc.perform(get("/api/showtimes")).andExpect(status().isOk())
+    void adminCanViewShowtimesAndFinalSeatTypePrices() throws Exception {
+        mvc.perform(get("/api/admin/showtimes").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(30));
-        mvc.perform(get("/api/showtimes/30")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.prices.length()").value(3));
-        mvc.perform(get("/api/showtimes/30/seat-map")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.seats[2].seatSpan").value(2))
-                .andExpect(jsonPath("$.seats[2].gridX").value(2))
-                .andExpect(jsonPath("$.seats[2].price").value(180000))
-                .andExpect(jsonPath("$.seats[2].usable").value(true))
-                .andExpect(jsonPath("$.seats[3].usable").value(false))
-                .andExpect(jsonPath("$.seats[4].usable").value(false))
-                .andExpect(jsonPath("$.seats[5].usable").value(false));
+        mvc.perform(get("/api/admin/showtimes/30").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.prices.length()").value(3))
+                .andExpect(jsonPath("$.prices[2].seatSpan").value(2))
+                .andExpect(jsonPath("$.prices[2].price").value(180000));
     }
 
     @Test
-    void unsaleableShowsAndHiddenMoviesCannotBeReadPublicly() throws Exception {
-        for (ShowtimeStatus value : List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.CANCELLED, ShowtimeStatus.COMPLETED)) {
-            showtime.setStatus(value);
-            mvc.perform(get("/api/showtimes/30")).andExpect(status().isNotFound());
-            mvc.perform(get("/api/showtimes/30/seat-map")).andExpect(status().isNotFound());
+    void removedCustomerShowtimeRoutesAreNotRegistered() throws Exception {
+        for (String path : List.of("/api/showtimes", "/api/showtimes/30", "/api/showtimes/30/seat-map", "/api/showtimes/cinemas")) {
+            mvc.perform(get(path).with(user("customer").roles("CUSTOMER"))).andExpect(status().isNotFound());
+            mvc.perform(head(path).with(user("customer").roles("CUSTOMER"))).andExpect(status().isNotFound());
         }
-        showtime.setStatus(ShowtimeStatus.OPEN_FOR_SALE); movie.setStatus(MovieStatus.HIDDEN);
-        mvc.perform(get("/api/showtimes/30")).andExpect(status().isNotFound());
-        movie.setStatus(MovieStatus.NOW_SHOWING); room.setStatus(AuditoriumStatus.MAINTENANCE);
-        mvc.perform(get("/api/showtimes/30")).andExpect(status().isNotFound());
-        room.setStatus(AuditoriumStatus.ACTIVE); showtime.setStartTime(LocalDateTime.of(2030, 1, 1, 6, 0));
-        mvc.perform(get("/api/showtimes/30")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -234,7 +236,7 @@ class ShowtimeManagementTest {
         assertEquals(0, saved.stream().filter(p -> p.getSeatType().getId() == 3).findFirst().orElseThrow()
                 .getPrice().compareTo(new BigDecimal("180000")));
         verify(auditoriums).findByIdForUpdate(20L);
-        verify(showtimes).hasOverlap(20L, LocalDateTime.of(2030, 1, 2, 17, 0), LocalDateTime.of(2030, 1, 2, 19, 0), 0L);
+        verify(showtimes).hasOverlap(20L, LocalDateTime.of(2030, 1, 2, 16, 45), LocalDateTime.of(2030, 1, 2, 19, 15), 0L);
     }
 
     @Test
@@ -318,20 +320,18 @@ class ShowtimeManagementTest {
                 .contentType("application/json").content(mapper.writeValueAsString(body())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(30));
         assertEquals(LocalDateTime.of(2030, 1, 2, 19, 0), showtime.getEndTime());
-        verify(showtimes).hasOverlap(20L, LocalDateTime.of(2030, 1, 2, 17, 0), LocalDateTime.of(2030, 1, 2, 19, 0), 30L);
+        verify(showtimes).hasOverlap(20L, LocalDateTime.of(2030, 1, 2, 16, 45), LocalDateTime.of(2030, 1, 2, 19, 15), 30L);
     }
 
     @Test
     void editingMovieDurationDoesNotChangeExistingShowtimeUntilRescheduled() throws Exception {
         movie.setDurationMinutes(180);
-        for (String path : List.of("/api/showtimes/30", "/api/admin/showtimes/30")) {
-            var result = mvc.perform(get(path).with(user("admin").roles("ADMIN")))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.durationMinutes").value(120))
-                    .andReturn();
-            var json = mapper.readTree(result.getResponse().getContentAsString());
-            assertEquals(LocalDateTime.of(2030, 1, 2, 16, 0),
-                    mapper.treeToValue(json.get("endTime"), LocalDateTime.class));
-        }
+        var result = mvc.perform(get("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.durationMinutes").value(120))
+                .andReturn();
+        var json = mapper.readTree(result.getResponse().getContentAsString());
+        assertEquals(LocalDateTime.of(2030, 1, 2, 16, 0),
+                mapper.treeToValue(json.get("endTime"), LocalDateTime.class));
         showtime.setStatus(ShowtimeStatus.SCHEDULED);
         mvc.perform(put("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(mapper.writeValueAsString(body())))
@@ -347,10 +347,13 @@ class ShowtimeManagementTest {
                 Map.entry("prices", List.of(Map.of("seatTypeId", 1, "price", -1))))) {
             Map<String, Object> request = body(); request.put(invalid.getKey(), invalid.getValue()); create(request, 400);
         }
-        mvc.perform(get("/api/showtimes/999")).andExpect(status().isNotFound());
-        mvc.perform(get("/api/showtimes").param("date", "not-a-date")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/showtimes").param("size", "101")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/showtimes").param("page", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/showtimes/999").with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/showtimes").with(user("admin").roles("ADMIN")).param("date", "not-a-date"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/showtimes").with(user("admin").roles("ADMIN")).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/showtimes").with(user("admin").roles("ADMIN")).param("page", "-1"))
+                .andExpect(status().isBadRequest());
         mvc.perform(patch("/api/admin/showtimes/30/status").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content("{\"status\":\"UNKNOWN\"}"))
                 .andExpect(status().isBadRequest());

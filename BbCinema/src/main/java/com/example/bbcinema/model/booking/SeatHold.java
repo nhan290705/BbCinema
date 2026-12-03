@@ -10,7 +10,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "seat_holds", indexes = {
-        @Index(name = "idx_seat_hold_lookup", columnList = "showtime_id, seat_id, status, expires_at")
+        @Index(name = "idx_seat_hold_lookup", columnList = "showtime_id, seat_id, status, expires_at"),
+        @Index(name = "idx_seat_hold_expiry", columnList = "status,expires_at")
 })
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class SeatHold {
@@ -29,6 +30,10 @@ public class SeatHold {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_session_id")
+    private BookingSession bookingSession;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id")

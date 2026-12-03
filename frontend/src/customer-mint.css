@@ -1,0 +1,139 @@
+.customer-shell {
+  --customer-mint: #9debe4;
+  --customer-mist: #c5f4ef;
+  --customer-wash: #effaf7;
+  --ink: #163e38;
+  --line: #d7e9e4;
+  --muted: #4c6b64;
+  --paper: #fff;
+  --mint: var(--customer-wash);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.customer-shell .utility-bar {
+  background: var(--customer-mist);
+  border-color: #aee6de;
+  color: #1e554a;
+}
+
+.customer-shell .utility-separator { background: #87c9bf; }
+.customer-shell .site-header { background: #fff; border-color: var(--line); }
+.customer-shell .site-header .mobile-nav { background: #fff; border-color: var(--line); }
+.customer-shell .mobile-nav > a.active { background: var(--customer-wash); color: #13594e; }
+.customer-shell .page-heading > .icon { color: #418a7d; }
+.customer-shell .detail-backdrop { background: linear-gradient(#d8f4ee, #fff); }
+.customer-shell .pill-tabs { background: #eaf7f4; }
+.customer-shell .pill-tabs > :is(button, a) { color: #3c635a; }
+.customer-shell .pill-tabs .active { color: var(--ink); }
+.customer-shell .button-primary { background: var(--customer-mint); border-color: #7bd2c6; color: #123f35; }
+.customer-shell .button-primary:hover { background: #84dfd2; border-color: #63c8b9; }
+.customer-shell .button-ticket,
+.customer-shell .hero-buttons > .button-primary {
+  background: #edf8f5;
+  border-color: #b8ddd5;
+  color: #123f35;
+}
+
+.customer-shell .button-ticket:is(:hover, :focus-visible),
+.customer-shell .hero-buttons > .button-primary:is(:hover, :focus-visible) {
+  background: var(--customer-mint);
+  border-color: #7bd2c6;
+  color: #123f35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-shell :is(.button-ticket, .hero-buttons > .button-primary) {
+    transition: none;
+    transform: none;
+  }
+
+  .customer-shell :is(.button-ticket, .hero-buttons > .button-primary):hover {
+    transform: none;
+  }
+}
+
+.customer-shell .movie-card h3 {
+  font-size: clamp(17px, 1.55vw, 20px);
+  font-weight: 700;
+}
+
+.customer-shell .movie-card h3 > a {
+  color: #111;
+}
+
+.customer-shell .age-badge { min-width: 32px; font-size: 12px; font-weight: 750; color: #fff; }
+.customer-shell .age-P, .customer-shell .age-K { background: #2f6b55; }
+.customer-shell .age-T13 { background: #795316; }
+.customer-shell .age-T16 { background: #934717; }
+.customer-shell .age-T18 { background: #9b3445; }
+
+@media print {
+  .customer-shell { background: #fff; }
+}
+
+.customer-shell .site-footer {
+  padding-top: clamp(30px, 5vw, 56px);
+  background: var(--customer-mint);
+  color: #163e38;
+  border-top: 1px solid #85d2c8;
+}
+
+.bb-footer-columns {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 70px);
+  padding-bottom: 32px;
+}
+
+.bb-footer-columns h2 {
+  font-size: 1.1rem;
+  color: #103c35;
+}
+
+.bb-footer-columns h2::after {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 2px;
+  margin: 10px 0 16px;
+  background: #28736b;
+}
+
+.bb-footer-columns p { max-width: 38ch; font-size: .875rem; }
+.bb-footer-links { display: grid; gap: 7px; margin-top: 15px; }
+.bb-footer-links a { display: flex; align-items: baseline; gap: 8px; }
+.bb-footer-links a::before { content: '›' / ''; color: #28736b; font-weight: 700; }
+.bb-footer-columns a:not(.brand) { font-size: .875rem; }
+.bb-footer-columns a:not(.brand):hover, .site-footer .footer-bottom a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.bb-footer-cinemas { list-style: none; display: grid; gap: 10px; font-size: .875rem; }
+.bb-footer-cinemas li { padding-left: 11px; border-left: 2px solid #67b7ad; }
+.bb-footer-cinemas :is(strong, span, a) { display: block; }
+.bb-footer-cinemas span { color: #315b53; }
+.bb-footer-action { display: inline-flex; align-items: center; gap: 5px; margin-top: 14px; font-weight: 650; }
+.customer-shell .site-footer .footer-bottom { border-color: #70bcb2; color: #234f46; }
+
+@media (max-width: 720px) {
+  .bb-footer-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bb-footer-columns > :last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 480px) {
+  .bb-footer-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.checkout-terms-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.checkout-terms-link {
+  padding: 0;
+  color: var(--teal-dark);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.checkout-terms-content h2 { font-size: 1.05rem; }

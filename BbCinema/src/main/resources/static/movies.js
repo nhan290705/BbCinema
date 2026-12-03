@@ -139,7 +139,7 @@
 
   async function loadGenres() {
     const epoch = state.authEpoch;
-    const genres = await api("/api/genres");
+    const genres = await api("/api/admin/genres");
     if (epoch !== state.authEpoch) return;
     state.genres = genres;
     const selected = $("genre-filter").value;
@@ -207,7 +207,9 @@
     if (state.saving) return;
     state.editEpoch++; state.editId = null; state.loadingMovie = false; $("movie-form").reset();
     clearMediaPreview();
-    $("editor-title").textContent = "Thêm phim mới"; $("save-movie").textContent = "Lưu phim mới";
+    $("movie-review-cinema-field").hidden = false;
+    $("movie-review-cinema").value = new URLSearchParams(location.search).get("cinema") || "";
+    $("editor-title").textContent = "Thêm phim mới"; $("save-movie").textContent = "Gửi quản lý duyệt";
     $("movie-form").closest(".editor-card").classList.remove("editing");
     $("movie-form").closest(".editor-card").setAttribute("aria-busy", "false");
   }
@@ -221,6 +223,7 @@
       const movie = await api(`/api/admin/movies/${id}`);
       if (epoch !== state.editEpoch) return;
       state.editId = movie.id;
+      $("movie-review-cinema-field").hidden = true;
       const form = $("movie-form");
       for (const key of ["title", "description", "durationMinutes", "ageRating", "castList", "director", "posterUrl", "trailerUrl", "releaseDate", "status"]) form.elements[key].value = movie[key] ?? "";
       clearMediaPreview();
@@ -250,6 +253,11 @@
   async function openManagement(user) {
     setUser(user);
     if (user.role !== "ADMIN") { notify("Tài khoản này không có quyền quản lý phim.", true); return; }
+    const cinemas = await api("/api/cinemas");
+    const select = $("movie-review-cinema");
+    for (const cinema of cinemas.filter((item) => item.status === "ACTIVE")) {
+      select.add(new Option(cinema.cinemaName, cinema.id));
+    }
     resetMovie(); resetGenre();
     await loadGenres();
     if (state.user?.role === "ADMIN") await loadMovies(0);
@@ -304,11 +312,28 @@
       request.append("movie", new Blob([JSON.stringify(body)], { type: "application/json" }), "movie.json");
       request.append("poster", state.posterFile, state.posterFile.name);
     }
-    const id = state.editId; const editEpoch = state.editEpoch; const authEpoch = state.authEpoch;
+    const id = state.editId;
+    const approvalParams = new URLSearchParams(location.search);
+    let query = "";
+    if (!id) {
+      const cinemaId = $("movie-review-cinema").value;
+      if (!cinemaId) throw new Error("Chọn rạp quản lý duyệt phim.");
+      const params = new URLSearchParams({ cinemaId });
+      if (approvalParams.has("proposal")) params.set("proposalId", approvalParams.get("proposal"));
+      query = `?${params}`;
+    }
+    const editEpoch = state.editEpoch; const authEpoch = state.authEpoch;
     setMovieSaving(true);
     try {
-      const saved = await api(`/api/admin/movies${id ? `/${id}` : ""}`, id ? "PUT" : "POST", request);
+      const saved = await api(`/api/admin/movies${id ? `/${id}` : ""}${query}`, id ? "PUT" : "POST", request);
       if (authEpoch !== state.authEpoch) return;
+      if (!id) {
+        if (approvalParams.has("proposal")) { location.assign("/admin-catalog-approvals.html"); return; }
+        setMovieSaving(false);
+        resetMovie();
+        notify(`Đã gửi phim cho quản lý duyệt · yêu cầu #${saved.id}.`);
+        return;
+      }
       if (editEpoch === state.editEpoch) {
         state.editId = saved.id; $("editor-title").textContent = `Sửa phim #${saved.id}`; $("save-movie").textContent = "Lưu thay đổi phim";
         form.elements.posterUrl.value = saved.posterUrl || ""; form.elements.trailerUrl.value = saved.trailerUrl || "";

@@ -10,7 +10,7 @@
   const buttonLabel = submit.querySelector("[data-button-label]");
   const defaultLabel = buttonLabel?.textContent || (register ? "Tạo tài khoản" : "Đăng nhập");
   const fieldNames = register ? ["fullName", "email", "phone", "password", "confirmPassword"] : ["email", "password"];
-  const allowedDestinations = new Set(["/admin.html", "/movie-management.html", "/cinema-management.html", "/showtime-management.html"]);
+  const allowedDestinations = new Set(["/home", "/staff", "/admin.html", "/manager/operations", "/movie-management.html", "/cinema-management.html", "/showtime-management.html"]);
   let busy = false;
 
   function input(name) { return form.elements.namedItem(name); }
@@ -207,7 +207,7 @@
         window.location.assign("/login?registered=1");
       } else {
         const destination = safeDestination(result?.redirectUrl);
-        if (destination) window.location.assign(destination);
+        if (destination) window.location.assign(destination === "/home" ? "/home?chooseCinema=1" : destination);
         else showMessage("Đăng nhập thành công. Giao diện cho vai trò này chưa được thiết lập.", "success");
       }
     } catch (error) { handleError(error); }
@@ -222,5 +222,177 @@
       window.sessionStorage.removeItem("bbcinema.registeredEmail");
     } catch (_) { /* A success message does not depend on browser storage. */ }
   }
+  if (!register) initializeRecovery();
+
+  function initializeRecovery() {
+    const login = document.getElementById("login-content");
+    const recovery = document.getElementById("recovery-content");
+    const title = document.getElementById("auth-title");
+    const intro = document.getElementById("recovery-intro");
+    const feedback = document.getElementById("recovery-message");
+    const forms = Object.fromEntries([...recovery.querySelectorAll("[data-recovery-step]")]
+      .map((item) => [item.dataset.recoveryStep, item]));
+    const otpSlots = [...forms.code.querySelectorAll(".otp-slots input")];
+    const resend = document.getElementById("recovery-resend");
+    const restart = document.getElementById("recovery-start-over");
+    const back = document.getElementById("recovery-back");
+    const changeEmail = document.getElementById("recovery-change-email");
+    let email = "";
+    let token = "";
+    let pending = false;
+    let resendAt = 0;
+    let timer;
+
+    function show(step) {
+      const descriptions = {
+        email: ["Quên mật khẩu?", "Nhập email của tài khoản để nhận mã OTP."],
+        code: ["Xác minh email", `Nếu email ${email} đã đăng ký, bạn sẽ nhận được mã OTP. Mã có hiệu lực trong 10 phút.`],
+        password: ["Đặt mật khẩu mới", "Mật khẩu cần ít nhất 8 ký tự. Hãy nhập lại để xác nhận."]
+      };
+      [title.textContent, intro.textContent] = descriptions[step];
+      for (const [key, stepForm] of Object.entries(forms)) stepForm.hidden = key !== step;
+      feedback.hidden = true;
+      forms[step].querySelector("input")?.focus();
+    }
+
+    function updateResend() {
+      clearTimeout(timer);
+      const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      resend.disabled = pending || seconds > 0;
+      resend.textContent = seconds ? `Gửi lại mã sau ${seconds}s` : "Gửi lại mã";
+      if (seconds) timer = setTimeout(updateResend, 1000);
+    }
+
+    function changeView(showRecovery) {
+      const url = new URL(location.href);
+      if (showRecovery) url.searchParams.set("forgot", "1");
+      else url.searchParams.delete("forgot");
+      history.replaceState(null, "", url);
+      login.hidden = showRecovery;
+      recovery.hidden = !showRecovery;
+      document.title = showRecovery ? "Quên mật khẩu · Bbcinema" : "Đăng nhập · Bbcinema";
+      if (showRecovery) {
+        forms.email.elements.email.value = input("email").value.trim();
+        input("password").value = "";
+        show("email");
+      } else {
+        clearTimeout(timer);
+        token = "";
+        Object.values(forms).forEach((stepForm) => stepForm.reset());
+        title.textContent = "Đăng nhập.";
+        input("email").value = email || input("email").value;
+        input("password").focus();
+      }
+    }
+
+    async function perform(callback) {
+      if (pending) return;
+      pending = true;
+      feedback.hidden = true;
+      const buttons = [...recovery.querySelectorAll("button")];
+      buttons.forEach((button) => { button.disabled = true; });
+      try { await callback(); }
+      catch (error) {
+        feedback.textContent = error.message;
+        feedback.hidden = false;
+      } finally {
+        pending = false;
+        buttons.forEach((button) => { button.disabled = false; });
+        if (!recovery.hidden) updateResend();
+      }
+    }
+
+    async function sendCode() {
+      await post("/api/auth/password-reset", { email });
+      resendAt = Date.now() + 60_000;
+      forms.code.reset();
+      show("code");
+    }
+
+    document.getElementById("forgot-password").addEventListener("click", () => {
+      if (!busy) changeView(true);
+    });
+    back.addEventListener("click", () => changeView(false));
+    changeEmail.addEventListener("click", () => show("email"));
+    restart.addEventListener("click", () => {
+      token = "";
+      forms.password.reset();
+      restart.hidden = true;
+      show("email");
+    });
+    forms.email.addEventListener("submit", (event) => {
+      event.preventDefault();
+      email = forms.email.elements.email.value.trim().toLowerCase();
+      perform(sendCode);
+    });
+    resend.addEventListener("click", () => perform(sendCode));
+    function fillOtp(index, value) {
+      const digits = value.replace(/[^0-9]/g, "");
+      const start = digits.length >= otpSlots.length ? 0 : index;
+      const available = digits.slice(0, otpSlots.length - start);
+      if (!available) return;
+      for (const [offset, digit] of Array.from(available).entries()) {
+        otpSlots[start + offset].value = digit;
+      }
+      otpSlots[Math.min(start + available.length, otpSlots.length - 1)].focus();
+    }
+
+    otpSlots.forEach((slot, index) => {
+      slot.addEventListener("focus", () => slot.select());
+      slot.addEventListener("input", () => {
+        const value = slot.value;
+        slot.value = "";
+        fillOtp(index, value);
+      });
+      slot.addEventListener("paste", (event) => {
+        event.preventDefault();
+        fillOtp(index, event.clipboardData?.getData("text") || "");
+      });
+      slot.addEventListener("keydown", (event) => {
+        if (event.key === "Backspace" && !slot.value && index > 0) {
+          event.preventDefault();
+          otpSlots[index - 1].value = "";
+          otpSlots[index - 1].focus();
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          const offset = event.key === "ArrowLeft" ? -1 : 1;
+          otpSlots[index + offset]?.focus();
+        }
+      });
+    });
+
+    forms.code.addEventListener("submit", (event) => {
+      event.preventDefault();
+      perform(async () => {
+        const result = await post("/api/auth/password-reset/verify", { email, code: otpSlots.map((slot) => slot.value).join("") });
+        if (!result?.token) throw new Error("Không thể xác nhận mã. Vui lòng thử lại.");
+        token = result.token;
+        forms.code.reset();
+        restart.hidden = true;
+        show("password");
+      });
+    });
+    forms.password.addEventListener("submit", (event) => {
+      event.preventDefault();
+      perform(async () => {
+        const { password, confirmPassword } = forms.password.elements;
+        const value = password.value;
+        if (!value.trim() || value.length < 8 || passwordBytes(value) > 72) {
+          throw new Error("Mật khẩu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8.");
+        }
+        if (value !== confirmPassword.value) throw new Error("Mật khẩu xác nhận chưa khớp.");
+        try { await post("/api/auth/password-reset/confirm", { token, next: value }); }
+        catch (error) {
+          if (error.status === 400) restart.hidden = false;
+          throw error;
+        }
+        changeView(false);
+        showMessage("Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới.", "success");
+      });
+    });
+
+    if (new URLSearchParams(location.search).get("forgot") === "1") changeView(true);
+  }
+
   updatePasswordHints();
 })();

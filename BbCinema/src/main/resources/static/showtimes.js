@@ -54,6 +54,11 @@
     options($("cinema-filter"), cinemas, "Tất cả rạp", (cinema) => cinema.cinemaName);
     options($("editor-movie"), movies.filter((m) => ["COMING_SOON", "NOW_SHOWING"].includes(m.status)), "Chọn phim", (movie) => `${movie.title} · ${movie.durationMinutes} phút`);
     options($("editor-cinema"), cinemas.filter((c) => c.status === "ACTIVE"), "Chọn rạp", (cinema) => cinema.cinemaName);
+    const proposalCinema = new URLSearchParams(location.search).get("cinema");
+    if (proposalCinema && !state.selected) {
+      $("editor-cinema").value = proposalCinema;
+      await loadRooms();
+    }
     await loadList(0);
   }
   function card(showtime) {
@@ -125,7 +130,7 @@
   function resetEditor() {
     state.editEpoch++; state.roomEpoch++; state.priceEpoch++; state.selected = null;
     $("showtime-form").reset(); options($("editor-room"), [], "Chọn rạp trước", (room) => room.name); $("editor-room").disabled = true;
-    $("editor-title").textContent = "Thêm suất chiếu mới"; $("save-showtime").textContent = "Lưu suất chiếu mới"; $("status-panel").hidden = true;
+    $("editor-title").textContent = "Thêm suất chiếu mới"; $("save-showtime").textContent = "Gửi quản lý duyệt"; $("status-panel").hidden = true;
     $("editor-card").classList.remove("editing"); $("editor-card").setAttribute("aria-busy", "false"); renderPriceInputs([]); updateEnd();
   }
   function renderStatus(showtime) {
@@ -170,8 +175,16 @@
     const data = Object.fromEntries(new FormData(form)); const prices = state.priceTypes.map((type) => ({ seatTypeId: type.id, price: Number(data[`price_${type.id}`]) }));
     const body = { movieId: Number(data.movieId), cinemaId: Number(data.cinemaId), auditoriumId: Number(data.auditoriumId), startTime: data.startTime.length === 16 ? `${data.startTime}:00` : data.startTime, basePrice: Number(data.basePrice), prices };
     const id = state.selected?.id, epoch = state.editEpoch, authEpoch = state.authEpoch;
-    const saved = await api(`/api/admin/showtimes${id ? `/${id}` : ""}`, id ? "PUT" : "POST", body);
+    const proposal = new URLSearchParams(location.search).get("proposal");
+    const query = !id && proposal ? `?proposalId=${encodeURIComponent(proposal)}` : "";
+    const saved = await api(`/api/admin/showtimes${id ? `/${id}` : ""}${query}`, id ? "PUT" : "POST", body);
     if (authEpoch !== state.authEpoch) return;
+    if (!id) {
+      if (proposal) { location.assign("/admin-catalog-approvals.html"); return; }
+      resetEditor();
+      notify(`Đã gửi suất chiếu cho quản lý duyệt · yêu cầu #${saved.id}.`);
+      return;
+    }
     if (epoch === state.editEpoch) { state.selected = saved; $("editor-title").textContent = `Suất chiếu #${saved.id}`; $("save-showtime").textContent = "Lưu thay đổi suất chiếu"; $("editor-card").classList.add("editing"); renderStatus(saved); }
     await loadList(0); notify(id ? "Đã cập nhật suất chiếu." : "Đã tạo suất chiếu. Chọn Mở bán để khách xem được lịch và giá.");
   });

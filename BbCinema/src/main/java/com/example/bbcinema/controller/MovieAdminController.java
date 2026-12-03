@@ -5,17 +5,30 @@ import com.example.bbcinema.enums.MovieStatus;
 import com.example.bbcinema.service.MovieManagementService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.example.bbcinema.service.CatalogApprovalService;
+import com.example.bbcinema.service.CatalogApprovalService.Entry;
+import com.example.bbcinema.service.CatalogApprovalService.Kind;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin")
 @Tag(name = "Quản lý phim và thể loại (Admin)")
 public class MovieAdminController {
     private final MovieManagementService service;
-    public MovieAdminController(MovieManagementService service) { this.service = service; }
+    private final CatalogApprovalService approvals;
+    public MovieAdminController(MovieManagementService service, CatalogApprovalService approvals) {
+        this.service = service;
+        this.approvals = approvals;
+    }
+
+    @GetMapping("/genres")
+    public List<GenreResponse> genres() { return service.listGenres(); }
 
     @PostMapping("/genres")
     @ResponseStatus(HttpStatus.CREATED)
@@ -34,24 +47,28 @@ public class MovieAdminController {
                             @RequestParam(required = false) MovieStatus status,
                             @RequestParam(defaultValue = "0") int page,
                             @RequestParam(defaultValue = "12") int size) {
-        return service.listMovies(title, genreId, status, page, size, true);
+        return service.listMovies(title, genreId, status, page, size);
     }
 
     @GetMapping("/movies/{id}")
-    public MovieResponse movie(@PathVariable Long id) { return service.getMovie(id, true); }
+    public MovieResponse movie(@PathVariable Long id) { return service.getMovie(id); }
 
     @PostMapping(value = "/movies", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
-    public MovieResponse createMovie(@Valid @RequestBody MovieRequest body) { return service.createMovie(body); }
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Entry createMovie(Authentication auth, @RequestParam Long cinemaId, @RequestParam(required = false) Long proposalId,
+                             @Valid @RequestBody MovieRequest body) {
+        return approvals.submit(auth.getName(), Kind.MOVIE, cinemaId, proposalId, body, null, null);
+    }
 
     @PutMapping(value = "/movies/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public MovieResponse updateMovie(@PathVariable Long id, @Valid @RequestBody MovieRequest body) { return service.updateMovie(id, body); }
 
     @PostMapping(value = "/movies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
-    public MovieResponse createMovieWithPoster(@Valid @RequestPart("movie") MovieRequest body,
-                                               @RequestPart(value = "poster", required = false) MultipartFile poster) {
-        return service.createMovie(body, poster);
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Entry createMovieWithPoster(Authentication auth, @RequestParam Long cinemaId, @RequestParam(required = false) Long proposalId,
+                                       @Valid @RequestPart("movie") MovieRequest body,
+                                       @RequestPart(value = "poster", required = false) MultipartFile poster) {
+        return approvals.submit(auth.getName(), Kind.MOVIE, cinemaId, proposalId, body, poster, null);
     }
 
     @PutMapping(value = "/movies/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

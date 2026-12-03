@@ -22,6 +22,9 @@ public class OrderProduct {
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
+    @Column(name = "item_name", length = 150)
+    private String itemName;
+
     @Column(nullable = false)
     private Integer quantity;
 

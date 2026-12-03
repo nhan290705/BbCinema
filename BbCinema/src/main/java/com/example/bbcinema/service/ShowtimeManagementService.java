@@ -21,8 +21,13 @@ import java.util.*;
 @Service
 @Transactional(readOnly = true)
 public class ShowtimeManagementService {
+    static final int CLEANING_MINUTES = 15;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    record CustomerNotice(Long showtimeId, String description) {}
+
     private final MovieRepository movies;
-    private final CinemaRepository cinemas;
     private final AuditoriumRepository auditoriums;
     private final SeatRepository seats;
     private final ShowtimeRepository showtimes;
@@ -31,11 +36,10 @@ public class ShowtimeManagementService {
     private final SeatHoldRepository holds;
     private final Clock clock;
 
-    public ShowtimeManagementService(MovieRepository movies, CinemaRepository cinemas, AuditoriumRepository auditoriums,
+    public ShowtimeManagementService(MovieRepository movies, AuditoriumRepository auditoriums,
                                      SeatRepository seats, ShowtimeRepository showtimes, ShowtimePriceRepository prices,
                                      TicketRepository tickets, SeatHoldRepository holds, Clock clock) {
         this.movies = movies;
-        this.cinemas = cinemas;
         this.auditoriums = auditoriums;
         this.seats = seats;
         this.showtimes = showtimes;
@@ -45,23 +49,16 @@ public class ShowtimeManagementService {
         this.clock = clock;
     }
 
-    public List<CinemaOption> listPublicCinemas() {
-        return cinemas.findAll(Sort.by("cinemaName", "id")).stream()
-                .filter(c -> c.getStatus() == CinemaStatus.ACTIVE)
-                .map(c -> new CinemaOption(c.getId(), c.getCinemaName())).toList();
-    }
-
     public ShowtimePage listShowtimes(Long movieId, Long cinemaId, LocalDate date, ShowtimeStatus status,
-                                      int page, int size, boolean admin) {
+                                      int page, int size) {
         if (page < 0 || page > 100000 || size < 1 || size > 100) throw bad("page từ 0–100000, size từ 1–100");
         if ((movieId != null && movieId < 1) || (cinemaId != null && cinemaId < 1)) throw bad("ID phim/rạp phải là số dương");
-        if (!admin && status != null && status != ShowtimeStatus.OPEN_FOR_SALE) throw bad("Khách chỉ xem suất đang mở bán");
         LocalDateTime from = null, to = null;
         if (date != null) {
             try { from = date.atStartOfDay(); to = date.plusDays(1).atStartOfDay(); }
             catch (DateTimeException ex) { throw bad("Ngày chiếu không hợp lệ"); }
         }
-        LocalDateTime dayStart = from, dayEnd = to, now = now();
+        LocalDateTime dayStart = from, dayEnd = to;
         Specification<Showtime> spec = (root, query, cb) -> {
             List<Predicate> filters = new ArrayList<>();
             if (movieId != null) filters.add(cb.equal(root.get("movie").get("id"), movieId));
@@ -71,30 +68,6 @@ public class ShowtimeManagementService {
                 filters.add(cb.lessThan(root.get("startTime"), dayEnd));
             }
             if (status != null) filters.add(cb.equal(root.get("status"), status));
-            if (!admin) {
-                filters.add(cb.equal(root.get("status"), ShowtimeStatus.OPEN_FOR_SALE));
-                filters.add(cb.greaterThan(root.get("startTime"), now));
-                filters.add(root.get("movie").get("status").in(MovieStatus.COMING_SOON, MovieStatus.NOW_SHOWING));
-                filters.add(cb.equal(root.get("auditorium").get("status"), AuditoriumStatus.ACTIVE));
-                filters.add(cb.equal(root.get("auditorium").get("cinema").get("status"), CinemaStatus.ACTIVE));
-                // Public pagination/counts must also exclude layouts without usable seats or complete pricing.
-                var available = query.subquery(Long.class);
-                var availableSeat = available.from(Seat.class);
-                available.select(availableSeat.get("id")).where(
-                        cb.equal(availableSeat.get("auditorium"), root.get("auditorium")),
-                        cb.equal(availableSeat.get("status"), SeatStatus.AVAILABLE));
-                filters.add(cb.exists(available));
-                var unpriced = query.subquery(Long.class);
-                var unpricedSeat = unpriced.from(Seat.class);
-                var price = unpriced.subquery(Long.class);
-                var priceRow = price.from(ShowtimePrice.class);
-                price.select(priceRow.get("id")).where(cb.equal(priceRow.get("showtime"), root),
-                        cb.equal(priceRow.get("seatType"), unpricedSeat.get("seatType")), cb.ge(priceRow.get("price"), BigDecimal.ZERO));
-                unpriced.select(unpricedSeat.get("id")).where(
-                        cb.equal(unpricedSeat.get("auditorium"), root.get("auditorium")),
-                        cb.notEqual(unpricedSeat.get("status"), SeatStatus.AISLE), cb.not(cb.exists(price)));
-                filters.add(cb.not(cb.exists(unpriced)));
-            }
             return cb.and(filters.toArray(Predicate[]::new));
         };
         var result = showtimes.findAll(spec, PageRequest.of(page, size, Sort.by("startTime", "id")));
@@ -102,30 +75,10 @@ public class ShowtimeManagementService {
                 result.getTotalElements(), result.getTotalPages(), page, size);
     }
 
-    public ShowtimeResponse getShowtime(Long id, boolean admin) {
+    public ShowtimeResponse getShowtime(Long id) {
         Showtime showtime = showtime(id);
         List<ShowtimePrice> currentPrices = priceRows(id);
-        if (!admin) requirePublic(showtime, currentPrices, roomSeats(showtime.getAuditorium().getId()));
         return response(showtime, currentPrices);
-    }
-
-    public PricedSeatMap getSeatMap(Long id) {
-        Showtime showtime = showtime(id);
-        Auditorium room = showtime.getAuditorium();
-        List<ShowtimePrice> currentPrices = priceRows(id);
-        List<Seat> layout = roomSeats(room.getId());
-        requirePublic(showtime, currentPrices, layout);
-        Map<Integer, BigDecimal> amounts = new HashMap<>();
-        currentPrices.forEach(p -> amounts.put(p.getSeatType().getId(), p.getPrice()));
-        List<PricedSeat> mapped = layout.stream().map(s -> {
-            SeatType type = s.getSeatType();
-            BigDecimal amount = s.getStatus() == SeatStatus.AISLE ? null : amounts.get(type.getId());
-            return new PricedSeat(s.getId(), s.getRowLabel(), s.getColNumber(), s.getGridX(), s.getGridY(),
-                    type.getId(), type.getTypeName(), type.getSeatSpan(), s.getStatus(), amount,
-                    s.getStatus() == SeatStatus.AVAILABLE && amount != null, SeatLayoutSupport.widthOf(s));
-        }).toList();
-        return new PricedSeatMap(response(showtime, currentPrices), room.getTotalRows(), room.getTotalCols(), mapped,
-                SeatLayoutSupport.settingsOf(room));
     }
 
     @Transactional
@@ -164,9 +117,34 @@ public class ShowtimeManagementService {
         validatePrices(body.prices(), types);
         requireNoOverlap(room.getId(), body.startTime(), end, id);
         List<ShowtimePrice> existing = priceRows(id);
+        var previousStart = showtime.getStartTime();
         apply(showtime, movie, room, body, end);
         showtimes.save(showtime);
+        if (!previousStart.equals(body.startTime())) events.publishEvent(new CustomerNotice(id,
+                "Suất chiếu đã đổi giờ sang " + body.startTime().toString().replace('T', ' ')));
         return response(showtime, savePrices(showtime, body.prices(), types, existing));
+    }
+
+    @Transactional
+    public void applyApprovedReschedule(Long id, Long cinemaId, LocalDateTime expected, LocalDateTime start) {
+        long roomId = auditoriumId(id);
+        Auditorium room = lockRoom(roomId);
+        Showtime showtime = lockedShowtime(id, roomId);
+        if (!room.getCinema().getId().equals(cinemaId) || !showtime.getStartTime().equals(expected)) {
+            throw conflict("Suất chiếu đã thay đổi. Hãy gửi đề xuất mới");
+        }
+        if (!showtime.getStartTime().isAfter(now()) ||
+                (showtime.getStatus() != ShowtimeStatus.SCHEDULED && showtime.getStatus() != ShowtimeStatus.OPEN_FOR_SALE)) {
+            throw conflict("Suất chiếu đã bắt đầu hoặc không thể đổi giờ");
+        }
+        requireFuture(start);
+        requireResources(showtime.getMovie(), room, cinemaId);
+        LocalDateTime end = endTime(showtime.getMovie(), start);
+        requireNoOverlap(roomId, start, end, id);
+        showtime.setStartTime(start);
+        showtime.setEndTime(end);
+        showtimes.save(showtime);
+        events.publishEvent(new CustomerNotice(id, "Suất chiếu đã đổi giờ sang " + start.toString().replace('T', ' ')));
     }
 
     @Transactional
@@ -197,6 +175,9 @@ public class ShowtimeManagementService {
             if (now().isBefore(showtime.getEndTime())) throw conflict("Chỉ đánh dấu hoàn thành sau giờ kết thúc");
         }
         showtime.setStatus(next);
+        if (next == ShowtimeStatus.CANCELLED) {
+            events.publishEvent(new CustomerNotice(id, "Suất chiếu đã bị hủy."));
+        }
         return response(showtimes.save(showtime), currentPrices);
     }
 
@@ -251,21 +232,6 @@ public class ShowtimeManagementService {
         }
     }
 
-    private void requirePublic(Showtime showtime, List<ShowtimePrice> currentPrices, List<Seat> layout) {
-        Auditorium room = showtime.getAuditorium();
-        Set<Integer> pricedTypes = new HashSet<>();
-        currentPrices.stream().filter(p -> p.getPrice() != null && p.getPrice().signum() >= 0)
-                .forEach(p -> pricedTypes.add(p.getSeatType().getId()));
-        boolean complete = layout.stream().filter(s -> s.getStatus() != SeatStatus.AISLE)
-                .allMatch(s -> pricedTypes.contains(s.getSeatType().getId()));
-        if (showtime.getStatus() != ShowtimeStatus.OPEN_FOR_SALE || !showtime.getStartTime().isAfter(now())
-                || !eligibleMovie(showtime.getMovie()) || room.getStatus() != AuditoriumStatus.ACTIVE
-                || room.getCinema().getStatus() != CinemaStatus.ACTIVE || !complete
-                || layout.stream().noneMatch(s -> s.getStatus() == SeatStatus.AVAILABLE)) {
-            throw missing("Không tìm thấy suất chiếu đang mở bán");
-        }
-    }
-
     private boolean eligibleMovie(Movie movie) {
         return movie.getStatus() == MovieStatus.COMING_SOON || movie.getStatus() == MovieStatus.NOW_SHOWING;
     }
@@ -279,8 +245,24 @@ public class ShowtimeManagementService {
         } catch (DateTimeException ex) { throw bad("Ngày giờ chiếu không hợp lệ"); }
     }
     private void requireFuture(LocalDateTime start) { if (!start.isAfter(now())) throw bad("Giờ bắt đầu phải ở tương lai (giờ Việt Nam)"); }
+    @Transactional(readOnly = true)
+    public void checkNewSlot(Long cinemaId, Long auditoriumId, Long movieId, LocalDateTime start) {
+        Auditorium room = auditoriums.findById(auditoriumId).orElseThrow(() -> missing("Không tìm thấy phòng chiếu"));
+        Movie film = movie(movieId);
+        requireResources(film, room, cinemaId);
+        requireFuture(start);
+        requireNoOverlap(room.getId(), start, endTime(film, start), 0L);
+    }
+
+    void checkRescheduleSlot(Showtime showtime, LocalDateTime start) {
+        requireFuture(start);
+        requireNoOverlap(showtime.getAuditorium().getId(), start, endTime(showtime.getMovie(), start), showtime.getId());
+    }
+
     private void requireNoOverlap(Long roomId, LocalDateTime start, LocalDateTime end, Long excludeId) {
-        if (showtimes.hasOverlap(roomId, start, end, excludeId)) throw conflict("Lịch chiếu bị chồng với suất khác trong cùng phòng");
+        if (showtimes.hasOverlap(roomId, start.minusMinutes(CLEANING_MINUTES), end.plusMinutes(CLEANING_MINUTES), excludeId)) {
+            throw conflict("Trùng lịch phòng chiếu hoặc không đủ 15 phút dọn phòng giữa hai suất. Hãy chọn giờ hoặc phòng khác.");
+        }
     }
     private void requireNoBookings(Long id) {
         if (tickets.existsByShowtimeId(id) || holds.existsByShowtimeIdAndStatusAndExpiresAtAfter(id, HoldStatus.HOLDING, now())) {

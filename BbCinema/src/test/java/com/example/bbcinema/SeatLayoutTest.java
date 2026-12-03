@@ -47,6 +47,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(SeatLayoutTest.Config.class)
 @WebAppConfiguration
 class SeatLayoutTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.bbcinema.service.CatalogApprovalService catalogApprovals;
+    @Autowired com.example.bbcinema.service.SeatLayoutService creation;
+
     private static final String PATH = "/api/admin/auditoriums/20/layout";
     private static final LocalDateTime NOW = LocalDateTime.of(2030, 1, 1, 7, 0);
 
@@ -295,10 +299,8 @@ class SeatLayoutTest {
     @Test
     void cloningALockedRoomMakesANewEditableLayoutWithoutReusingSeatIds() throws Exception {
         when(tickets.existsBySeatAuditoriumId(20L)).thenReturn(true);
-        JsonNode copy = mapper.readTree(mvc.perform(post("/api/admin/auditoriums/20/copy-layout")
-                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
-                        .content("{\"cinemaId\":10,\"name\":\"Phòng thiết kế mới\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode copy = mapper.valueToTree(creation.copyLayout(20L,
+                new com.example.bbcinema.dto.SeatLayoutDtos.CopyLayoutRequest(10L, "Phòng thiết kế mới")));
         assertNotEquals(20, copy.path("auditoriumId").asLong());
         assertTrue(copy.path("structureEditable").asBoolean());
         assertEquals(4, copy.path("seats").size());

@@ -17,6 +17,10 @@ public class ApprovalRequest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cinema_id")
+    private com.example.bbcinema.model.cinema.Cinema cinema;
+
     @Column(name = "request_type", nullable = false, length = 50)
     private String requestType;
 

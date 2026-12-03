@@ -4,6 +4,10 @@ import com.example.bbcinema.dto.CinemaDtos.*;
 import com.example.bbcinema.service.CinemaManagementService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.example.bbcinema.service.CatalogApprovalService;
+import com.example.bbcinema.service.CatalogApprovalService.Entry;
+import com.example.bbcinema.service.CatalogApprovalService.Kind;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,8 +18,12 @@ import java.util.List;
 @Tag(name = "Quản lý rạp, phòng và ghế")
 public class CinemaManagementController {
     private final CinemaManagementService service;
+    private final CatalogApprovalService approvals;
 
-    public CinemaManagementController(CinemaManagementService service) { this.service = service; }
+    public CinemaManagementController(CinemaManagementService service, CatalogApprovalService approvals) {
+        this.service = service;
+        this.approvals = approvals;
+    }
 
     @GetMapping("/provinces")
     public List<ProvinceResponse> provinces() { return service.listProvinces(); }
@@ -41,9 +49,10 @@ public class CinemaManagementController {
     public List<AuditoriumResponse> auditoriums(@PathVariable Long cinemaId) { return service.listAuditoriums(cinemaId); }
 
     @PostMapping("/cinemas/{cinemaId}/auditoriums")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuditoriumResponse createAuditorium(@PathVariable Long cinemaId, @Valid @RequestBody AuditoriumRequest body) {
-        return service.createAuditorium(cinemaId, body);
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Entry createAuditorium(Authentication auth, @PathVariable Long cinemaId, @RequestParam(required = false) Long proposalId,
+                                  @Valid @RequestBody AuditoriumRequest body) {
+        return approvals.submit(auth.getName(), Kind.ROOM, cinemaId, proposalId, body, null, null);
     }
 
     @PatchMapping("/auditoriums/{id}/status")

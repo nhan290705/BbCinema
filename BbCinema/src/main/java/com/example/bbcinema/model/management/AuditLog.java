@@ -20,6 +20,10 @@ public class AuditLog {
     @JoinColumn(name = "actor_user_id", nullable = false)
     private User actorUser;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cinema_id")
+    private com.example.bbcinema.model.cinema.Cinema cinema;
+
     @Column(nullable = false, length = 50)
     private String action;
 

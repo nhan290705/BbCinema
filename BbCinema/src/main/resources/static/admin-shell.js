@@ -4,8 +4,11 @@
   const page = document.body.dataset.adminPage;
   if (!page) return;
   const icons = {
+    people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8",
     dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     movie: "M4 3h16v18H4zM4 8h16M4 16h16M8 3v5M16 3v5M8 16v5M16 16v5",
+    image: "M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M8 9h.01",
+    plus: "M12 5v14M5 12h14",
     genre: "M3 5h8l10 10-6 6L3 9V5zM7 8h.01",
     cinema: "M3 21V7l9-4 9 4v14M3 12h18M8 21v-5h8v5M7 8h.01M12 7h.01M17 8h.01",
     province: "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0zM15 10a3 3 0 11-6 0 3 3 0 016 0z",
@@ -17,17 +20,24 @@
     api: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
     logout: "M9 3H3v18h6M14 8l5 4-5 4M7 12h12"
   };
-  const titles = { dashboard: "Tổng quan", movies: "Phim và thể loại", cinema: "Hệ thống rạp", showtimes: "Lịch chiếu và giá vé" };
+  const titles = { "catalog-approvals": "Duyệt nội dung", "schedule-proposals": "Đề xuất lịch chiếu", employees: "Tài khoản nhân sự", banners: "Banner trang chủ", dashboard: "Tổng quan", movies: "Phim và thể loại", cinema: "Hệ thống rạp", showtimes: "Lịch chiếu và giá vé", offers: "Combo và dịch vụ" };
   const menu = [
     ["dashboard", "Tổng quan", "/admin.html", "dashboard"],
+    ["people", "Tài khoản nhân sự", "/admin-employees.html", "employees"],
     ["movie", "Phim", "/movie-management.html", "movies"],
     ["genre", "Thể loại", "/movie-management.html#genre-panel", "genres"],
+    ["image", "Banner trang chủ", "/admin/banners", "banners"],
+    ["plus", "Thêm banner", "/admin/banners?new=1", "banner-new"],
     ["cinema", "Rạp chiếu", "/cinema-management.html#cinemas", "cinemas"],
     ["province", "Tỉnh / thành", "/cinema-management.html#provinces", "provinces"],
     ["room", "Phòng chiếu", "/cinema-management.html#auditoriums", "auditoriums"],
     ["types", "Loại ghế", "/cinema-management.html#seat-types", "seat-types"],
     ["seats", "Sơ đồ ghế", "/cinema-management.html#seat-map", "seat-map"],
     ["clock", "Suất chiếu", "/showtime-management.html", "showtimes"],
+    ["gift", "Combo và dịch vụ", "/admin-offers.html#products", "offers"],
+    ["price", "Voucher khuyến mãi", "/admin-offers.html#vouchers", "vouchers"],
+    ["dashboard", "Duyệt nội dung", "/admin-catalog-approvals.html", "catalog-approvals"],
+    ["clock", "Đề xuất lịch chiếu", "/admin/schedule-proposals", "schedule-proposals"],
     ["price", "Giá vé", "/showtime-management.html#price-editor", "prices"]
   ];
   function make(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
@@ -47,7 +57,7 @@
       if (Number.isFinite(saved) && saved >= 0) sidebar.scrollTop = saved;
     } catch (_) { /* Keep the default scroll position when storage is unavailable. */ }
   }
-  function currentKey() { const hash = location.hash.slice(1); if (page === "cinema") return ["provinces", "auditoriums", "seat-types", "seat-map"].includes(hash) ? hash : "cinemas"; if (page === "movies") return hash === "genre-panel" ? "genres" : "movies"; if (page === "showtimes") return hash === "price-editor" ? "prices" : "showtimes"; return "dashboard"; }
+  function currentKey() { if (page === "schedule-proposals" || page === "catalog-approvals") return page; if (page === "offers") return location.hash === "#vouchers" ? "vouchers" : "offers"; if (page === "employees") return "employees"; if (page === "banners") return new URLSearchParams(location.search).has("new") ? "banner-new" : "banners"; const hash = location.hash.slice(1); if (page === "cinema") return ["provinces", "auditoriums", "seat-types", "seat-map"].includes(hash) ? hash : "cinemas"; if (page === "movies") return hash === "genre-panel" ? "genres" : "movies"; if (page === "showtimes") return hash === "price-editor" ? "prices" : "showtimes"; return "dashboard"; }
   function applySection(scroll = false) {
     const key = currentKey();
     document.querySelectorAll("[data-menu-key]").forEach((item) => { const selected = item.dataset.menuKey === key; item.classList.toggle("active", selected); if (selected) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); });
@@ -80,18 +90,20 @@
   }
   function build(user) {
     const aside = make("aside", "admin-sidebar"); aside.id = "admin-sidebar";
-    const brand = make("a", "admin-brand"); brand.href = "/admin.html"; brand.append(make("span", "admin-brand-mark", "B"), make("span", "", "Bbcinema."));
-    aside.append(brand, make("p", "admin-sidebar-caption", "CINEMA MANAGEMENT"));
+    const brand = make("a", "admin-brand"); brand.href = "/admin.html";
+    const logo = make("span", "brand-logo"); const logoImage = make("img"); logoImage.src = "/images/bb-cinema-logo.png"; logoImage.alt = "Bbcinema"; logoImage.width = 2000; logoImage.height = 2000; logo.append(logoImage); brand.append(logo);
+    aside.append(brand, make("p", "admin-sidebar-caption", "QUẢN TRỊ RẠP"));
     const nav = make("nav", "admin-navigation"); nav.setAttribute("aria-label", "Chức năng quản trị");
-    menu.forEach((entry, index) => { if ([0, 1, 3, 8].includes(index)) nav.append(make("p", "admin-nav-group", { 0: "KHÔNG GIAN LÀM VIỆC", 1: "NỘI DUNG", 3: "HỆ THỐNG RẠP", 8: "KINH DOANH" }[index])); nav.append(link(...entry)); });
+    const groups = { dashboard: "KHÔNG GIAN LÀM VIỆC", movies: "NỘI DUNG", cinemas: "HỆ THỐNG RẠP", showtimes: "KINH DOANH" };
+    menu.forEach((entry) => { if (groups[entry[3]]) nav.append(make("p", "admin-nav-group", groups[entry[3]])); nav.append(link(...entry)); });
     aside.append(nav);
-    const tools = make("div", "admin-sidebar-tools"); tools.append(link("api", "Swagger API", "/swagger-ui/index.html"));
+    const tools = make("div", "admin-sidebar-tools"); tools.append(link("dashboard", "Xem trang khách hàng", "/home"), link("api", "Swagger API", "/swagger-ui/index.html"));
     const exit = make("button", "admin-nav-link admin-signout"); exit.id = "admin-logout"; exit.type = "button"; exit.append(icon("logout"), make("span", "", "Đăng xuất")); exit.addEventListener("click", () => void logout(exit)); tools.append(exit);
     aside.append(tools, make("p", "admin-sidebar-footer", "Made for the love of cinema."));
     const header = make("header", "admin-header");
     const toggle = make("button", "admin-menu-toggle", "☰"); toggle.id = "admin-menu-toggle"; toggle.type = "button"; toggle.setAttribute("aria-label", "Mở menu quản trị"); toggle.setAttribute("aria-controls", "admin-sidebar"); toggle.setAttribute("aria-expanded", "false"); toggle.addEventListener("click", () => { const open = document.body.classList.toggle("admin-menu-open"); toggle.setAttribute("aria-expanded", String(open)); });
     const heading = make("div", "admin-header-heading"); heading.append(make("p", "", "Bbcinema / Quản trị")); const title = make("h1", "", titles[page]); title.id = "admin-page-title"; heading.append(title);
-    const profile = make("div", "admin-profile"); const initials = (user.fullName || "Admin").trim().split(/\s+/).slice(-2).map((s) => s[0]).join("").toUpperCase(); profile.append(make("span", "admin-avatar", initials)); const info = make("div"); info.append(make("strong", "", user.fullName || "Quản trị viên"), make("small", "", "Administrator")); profile.append(info);
+    const profile = make("div", "admin-profile"); const initials = (user.fullName || "Admin").trim().split(/\s+/).slice(-2).map((s) => s[0]).join("").toUpperCase(); profile.append(make("span", "admin-avatar", initials)); const info = make("div"); info.append(make("strong", "", user.fullName || "Quản trị viên"), make("small", "", "Quản trị viên")); profile.append(info);
     header.append(toggle, heading, profile);
     const backdrop = make("button", "admin-menu-backdrop"); backdrop.type = "button"; backdrop.setAttribute("aria-label", "Đóng menu"); backdrop.addEventListener("click", closeMenu);
     const message = make("div", "admin-message admin-shell-message"); message.id = "admin-shell-message"; message.hidden = true; message.setAttribute("role", "alert");
@@ -115,7 +127,7 @@
       if (response.status === 401) { location.replace("/login"); return null; }
       if (!response.ok) throw new Error("Không thể kiểm tra phiên quản trị. Vui lòng tải lại trang.");
       const user = await response.json();
-      if (user.role !== "ADMIN") { if (page === "cinema") { document.body.classList.remove("admin-workspace"); return null; } denied(); return null; }
+      if (user.role !== "ADMIN") { if (page === "cinema" && user.role === "MANAGER") { location.replace("/manager/operations"); return null; } if (page === "cinema") { document.body.classList.remove("admin-workspace"); return null; } denied(); return null; }
       return build(user);
     } catch (error) { document.body.classList.add("admin-denied"); const panel = make("section", "admin-access-panel"); panel.append(make("h1", "", "Chưa thể kết nối Bbcinema"), make("p", "", error.message)); const retry = make("button", "admin-primary", "Tải lại trang"); retry.addEventListener("click", () => location.reload()); panel.append(retry); document.body.append(panel); return null; }
   })();

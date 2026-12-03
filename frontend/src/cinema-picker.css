@@ -1,0 +1,36 @@
+.cinema-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 25px;
+}
+
+.cinema-picker-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cinema-picker-field > span {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.cinema-picker-field select {
+  min-height: 48px;
+}
+
+.cinema-picker-field select:disabled {
+  color: #87938e;
+  background-color: #f2f6f4;
+}
+
+@media (max-width: 520px) {
+  .cinema-picker-grid {
+    grid-template-columns: 1fr;
+    gap: 15px;
+    margin-top: 19px;
+  }
+}

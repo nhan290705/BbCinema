@@ -55,4 +55,15 @@ public final class MovieDtos {
         String result = trim(value);
         return result == null || result.isEmpty() ? null : result;
     }
+    public record MovieCardResponse(
+            String trailerUrl,
+            Long id,
+            String title,
+            String posterUrl,
+            Integer durationMinutes,
+            String ageRating,
+            LocalDate releaseDate,
+            List<String> genres
+    ) {}
+
 }

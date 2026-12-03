@@ -2,6 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
+      <module fileurl="file://$PROJECT_DIR$/BbCinema/bbcinema.iml" filepath="$PROJECT_DIR$/BbCinema/bbcinema.iml" />
       <module fileurl="file://$PROJECT_DIR$/BbCinema/mmtbistore.iml" filepath="$PROJECT_DIR$/BbCinema/mmtbistore.iml" />
     </modules>
   </component>

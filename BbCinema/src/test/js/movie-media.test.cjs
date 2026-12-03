@@ -85,7 +85,7 @@ async function boot(options={}) {
     calls.push({url,opt}); let data, status=200;
     if (url==='/api/users/me') { status=options.unauthorized?401:200; data={role:'ADMIN',fullName:'Admin'}; }
     else if (url==='/api/auth/csrf') data={headerName:'X-CSRF-TOKEN',token:'fresh-token'};
-    else if (url==='/api/genres') data=[{id:2,genreName:'Action'}];
+    else if (url==='/api/admin/genres') data=[{id:2,genreName:'Action'}];
     else if (url.includes('movies?')) data={items:[film],totalElements:1,totalPages:1,page:0};
     else if (opt.method==='POST' || opt.method==='PUT') {
       if (options.failSave) { status=413; data={message:'Poster too large'}; }

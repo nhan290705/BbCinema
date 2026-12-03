@@ -34,6 +34,13 @@ public class StaffShift {
     @Column(name = "shift_end", nullable = false)
     private LocalDateTime shiftEnd;
 
+    @Column(name = "actual_start")
+    private LocalDateTime actualStart;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "confirmed_by_id")
+    private User confirmedBy;
+
     @Column(name = "opening_cash", precision = 12, scale = 2)
     private BigDecimal openingCash = BigDecimal.ZERO;
 
@@ -42,6 +49,22 @@ public class StaffShift {
 
     @Column(name = "total_pos_revenue", precision = 12, scale = 2)
     private BigDecimal totalPosRevenue = BigDecimal.ZERO;
+
+    private LocalDateTime closedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "closed_by_id")
+    private User closedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "handed_over_to_shift_id")
+    private StaffShift handedOverToShift;
+
+    @Column(name = "handoff_note", length = 1000)
+    private String handoffNote;
+
+    @Column(length = 1000)
+    private String closingNote;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)

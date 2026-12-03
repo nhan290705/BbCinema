@@ -7,6 +7,10 @@ import java.util.Optional;
 public interface NotificationRepository
         extends JpaRepository<Notification, Long> {
 
+    org.springframework.data.domain.Page<Notification> findByUserIdOrderByIdDesc(Long userId,
+            org.springframework.data.domain.Pageable page);
+    Optional<Notification> findByIdAndUserId(Long id, Long userId);
+
     @Override
     Optional<Notification> findById(Long id);
 }
