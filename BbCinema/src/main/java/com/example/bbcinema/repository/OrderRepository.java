@@ -16,6 +16,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByDemoPaymentToken(UUID token);
 
+    Optional<Order> findByOrderCode(String orderCode);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.demoPaymentToken = :token")
     Optional<Order> lockByDemoPaymentToken(@Param("token") UUID token);

@@ -20,6 +20,8 @@ public class CinemaCustomerService {
     public List<CinemaDtos.ListCinemaHomePage> getCinemaHomePage(){
         return cinemaRepository.findAll()
                 .stream()
+                // Cinemas under maintenance or archived are not offered to customers.
+                .filter(cinema -> cinema.getStatus() == com.example.bbcinema.enums.CinemaStatus.ACTIVE)
                 .map(cinema -> new CinemaDtos.ListCinemaHomePage(
                         cinema.getId(),
                         cinema.getCinemaName(),

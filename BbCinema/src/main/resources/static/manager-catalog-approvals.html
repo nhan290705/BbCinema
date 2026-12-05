@@ -7,6 +7,7 @@
   <link rel="icon" href="/images/bb-cinema-logo.png">
   
   <link rel="stylesheet" href="/catalog-approvals.css">
+  <link rel="stylesheet" href="/brand.css">
   
   <script src="/catalog-approvals.js" defer></script>
 </head>
@@ -14,7 +15,7 @@
 <main class="catalog-workspace">
   <a class="catalog-back" href="/manager/operations">← Vận hành rạp</a>
   <h1>Đề xuất và duyệt nội dung</h1>
-  <p class="catalog-intro">Gửi nhu cầu của rạp để Admin chuẩn bị. Kiểm tra thông tin và duyệt để nội dung có hiệu lực.</p>
+  <p class="catalog-intro">Gửi đề xuất phim, suất chiếu hoặc phòng chiếu cho Admin. Nội dung chỉ có hiệu lực khi Admin duyệt.</p>
   <section class="catalog-box">
     <h2>Gửi đề xuất cho Admin</h2>
     <form id="catalog-propose">
@@ -37,9 +38,8 @@
   <label class="catalog-filter">Trạng thái
   <select id="catalog-status">
     <option value="">Tất cả</option>
-    <option value="DRAFT">Chờ Admin chuẩn bị</option>
-    <option value="PENDING_APPROVAL">Chờ quản lý rạp duyệt</option>
-    <option value="APPROVED">Đã duyệt</option>
+    <option value="PENDING_APPROVAL">Chờ Admin duyệt</option>
+    <option value="APPROVED">Đã duyệt · đã áp dụng</option>
     <option value="REJECTED">Từ chối</option>
   </select>
 </label>

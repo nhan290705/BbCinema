@@ -66,8 +66,8 @@ class AuthPageTest {
     }
 
     @Test
-    void customerHomeRequiresAnExistingSession() throws Exception {
-        mvc.perform(get("/home")).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+    void customerHomeIsOpenToGuestsAndCustomers() throws Exception {
+        mvc.perform(get("/home")).andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
         mvc.perform(get("/home").with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
     }
@@ -83,6 +83,16 @@ class AuthPageTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/staff").with(user("staff").roles("STAFF")))
                 .andExpect(status().isOk()).andExpect(forwardedUrl("/customer/index.html"));
+    }
+
+    @Test
+    void browserOpeningAProtectedPageIsSentToLoginWhileApisKeepJson401() throws Exception {
+        mvc.perform(get("/staff").accept(org.springframework.http.MediaType.TEXT_HTML))
+                .andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/api/users/me").accept(org.springframework.http.MediaType.TEXT_HTML))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/banners").accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -90,3 +90,6 @@
   background: #edf9f6;
   box-shadow: 0 0 0 2px var(--tiffany-dark);
 }
+.demo-otp{margin:0 0 18px;padding:12px 14px;border:1px dashed var(--tiffany);border-radius:10px;background:#effaf7;color:var(--ink);font-size:12px;line-height:1.6}.demo-otp span{display:block;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--tiffany-dark)}.demo-otp p{margin:4px 0}.demo-otp .recovery-link{padding:0}
+.guest-browse{display:block;margin-top:14px;text-align:center;font-size:13px;font-weight:600;color:var(--tiffany-dark,#087d79);text-decoration:underline;text-underline-offset:3px}
+.guest-browse:hover{color:var(--ink,#153f3a)}

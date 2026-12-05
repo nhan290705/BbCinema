@@ -40,7 +40,7 @@ public class ShowtimeAdminController {
     public ShowtimeResponse detail(@PathVariable Long id) { return service.getShowtime(id); }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.ACCEPTED)
+    @ResponseStatus(HttpStatus.CREATED)
     public Entry create(Authentication auth, @RequestParam(required = false) Long proposalId, @Valid @RequestBody ShowtimeRequest body) {
         return approvals.submit(auth.getName(), Kind.SHOWTIME, body.cinemaId(), proposalId, body, null, null);
     }

@@ -69,6 +69,7 @@ export function CustomerProfile() {
         <a href="#/notifications">Thông báo</a><button type="button" onClick={() => logout().catch((failure) => setError(failure.message))}>Đăng xuất</button>
       </nav>
       <div>
+        <MembershipPanel/>
         {profile ? <form className="account-form panel" onSubmit={save}>
           <h2>Thông tin cá nhân</h2>
           <Field label="Họ và tên"><input autoComplete="name" required maxLength={100} value={profile.fullName}
@@ -88,6 +89,56 @@ export function CustomerProfile() {
       </div>
     </div>
   </div>
+}
+
+const points = (value) => new Intl.NumberFormat('vi-VN').format(value)
+const REASONS = { EARN_FROM_ORDER: 'Tích điểm', REDEEM_DISCOUNT: 'Dùng điểm giảm giá', REFUND_REDEEM: 'Trả lại điểm đã dùng (đơn hủy)',
+  REVOKE_EARN: 'Thu hồi điểm (đơn hoàn tiền)' }
+
+function MembershipPanel() {
+  const [summary, setSummary] = useState(null)
+  const [page, setPage] = useState(0)
+  const [history, setHistory] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    api.loyalty().then((value) => { if (active) setSummary(value) })
+      .catch((failure) => { if (active) setError(failure.message) })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    let active = true
+    api.loyaltyHistory(page).then((value) => { if (active) setHistory(value) })
+      .catch((failure) => { if (active) setError(failure.message) })
+    return () => { active = false }
+  }, [page])
+  if (error) return <section className="account-form panel membership-panel"><h2>Điểm thành viên</h2><p className="form-alert" role="alert">{error}</p></section>
+  if (!summary) return <Loading/>
+  const { tier, nextTier } = summary
+  const progress = nextTier ? Math.min(100, Math.round(summary.lifetimePoints * 100 / nextTier.minPoints)) : 100
+  return <section className="account-form panel membership-panel" aria-labelledby="membership-title">
+    <h2 id="membership-title">Điểm thành viên</h2>
+    <div className="membership-summary">
+      <div><span className="eyebrow">HẠNG HIỆN TẠI</span><strong className="membership-tier">{tier?.name || 'Member'}</strong></div>
+      <div><span className="eyebrow">ĐIỂM KHẢ DỤNG</span><strong>{points(summary.points)}</strong></div>
+      <div><span className="eyebrow">ĐÃ TÍCH LŨY</span><strong>{points(summary.lifetimePoints)}</strong></div>
+    </div>
+    <div className="membership-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+      aria-label={nextTier ? `Tiến độ lên hạng ${nextTier.name}` : 'Đã đạt hạng cao nhất'}><span style={{ width: `${progress}%` }}/></div>
+    <p className="muted">{nextTier
+      ? `Tích thêm ${points(summary.pointsToNextTier)} điểm để lên hạng ${nextTier.name} (x${nextTier.earnRate} điểm).`
+      : 'Bạn đang ở hạng cao nhất. Cảm ơn bạn đã đồng hành cùng BB Cinema!'}
+      {' '}Mỗi {points(summary.vndPerPoint)}đ thanh toán online được {tier ? `${tier.earnRate} điểm` : '1 điểm'}.
+      {' '}Khi đặt vé, 1 điểm = {points(summary.pointValueVnd)}đ (từ {summary.minRedeemPoints} điểm, tối đa {summary.maxRedeemPercent}% giá trị đơn).</p>
+    <h3>Lịch sử điểm</h3>
+    {!history ? <Loading/> : history.items.length === 0 ? <p className="muted">Chưa có giao dịch điểm. Đặt vé online để bắt đầu tích điểm.</p>
+      : <ul className="membership-history">{history.items.map((entry) => <li key={entry.id}>
+        <span>{REASONS[entry.reason] || 'Điều chỉnh điểm'}{entry.orderCode && <a href={`#/ticket/${encodeURIComponent(entry.orderCode)}`}>Đơn {entry.orderCode}</a>}
+          <small>{vietnamDate(entry.createdAt, { year: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></span>
+        <strong className={entry.change < 0 ? 'negative' : ''}>{entry.change > 0 ? '+' : ''}{points(entry.change)}</strong>
+      </li>)}</ul>}
+    {history && <Pager page={page} total={history.totalPages} onPage={setPage}/>}
+  </section>
 }
 
 export function PasswordRecovery({ token = '' }) {

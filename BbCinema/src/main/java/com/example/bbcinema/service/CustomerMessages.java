@@ -82,7 +82,11 @@ public class CustomerMessages {
 
     @org.springframework.context.event.EventListener
     public void handleShowtimeNotice(ShowtimeManagementService.CustomerNotice event) {
-        bookings.findOrderedSessions(event.showtimeId()).forEach(session -> showtimeChanged(session.getOrder(), event.description()));
+        // Refunded, expired and failed orders hold no tickets for the showtime any more.
+        bookings.findOrderedSessions(event.showtimeId()).stream()
+                .filter(session -> session.getOrder().getPaymentStatus() == com.example.bbcinema.enums.PaymentStatus.PAID
+                        || session.getOrder().getPaymentStatus() == com.example.bbcinema.enums.PaymentStatus.PENDING)
+                .forEach(session -> showtimeChanged(session.getOrder(), event.description()));
     }
 
     private void showtimeChanged(Order order, String description) {
@@ -90,6 +94,13 @@ public class CustomerMessages {
         if (order.getCustomer() != null) notify(order.getCustomer(), "Suất chiếu BB Cinema có thay đổi", body, "BOOKING");
         String target = recipient(order);
         if (target != null) sendAfterCommit(target, "Suất chiếu BB Cinema có thay đổi", body);
+    }
+
+    void orderRefunded(Order order, String title, String body) {
+        String text = body + "\nĐơn " + order.getOrderCode() + "\n" + ticketUrl(order);
+        if (order.getCustomer() != null) notify(order.getCustomer(), title, text, "PAYMENT");
+        String target = recipient(order);
+        if (target != null) sendAfterCommit(target, title, text);
     }
 
     void passwordResetOtp(String recipient, String code, long validMinutes) {
@@ -157,6 +168,13 @@ public class CustomerMessages {
     private static String recipient(Order order) {
         return order.getRecipientEmail() == null && order.getCustomer() != null
                 ? order.getCustomer().getEmail() : order.getRecipientEmail();
+    }
+
+    public void pointsEarned(User user, Order order, int points, int balance, String upgradedTier) {
+        String body = "Đơn " + order.getOrderCode() + " được cộng " + points + " điểm thành viên. Số dư hiện tại: "
+                + balance + " điểm.";
+        if (upgradedTier != null) body += "\nChúc mừng! Bạn đã lên hạng " + upgradedTier + ".";
+        notify(user, upgradedTier != null ? "Bạn đã lên hạng " + upgradedTier : "Đã cộng điểm thành viên", body, "PROMOTION");
     }
 
     private void notify(User user, String title, String body, String type) {

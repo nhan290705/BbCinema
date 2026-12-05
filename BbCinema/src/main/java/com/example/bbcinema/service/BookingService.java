@@ -48,9 +48,13 @@ public class BookingService {
     private final PaymentRepository payments;
     private final CustomerCart cart;
     private final CustomerMessages messages;
+    private final LoyaltyService loyalty;
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RefundRepository refunds;
 
     @Value("${bbcinema.payment-demo.enabled:${bbcinema.demo-data.enabled:true}}")
     private boolean demoPaymentEnabled = true;
@@ -65,7 +69,7 @@ public class BookingService {
                           AuditoriumRepository auditoriums, SeatRepository seats, SeatHoldRepository holds,
                           TicketRepository tickets, ShowtimePriceRepository prices, UserRepository users,
                           OrderRepository orders, Clock clock, PaymentRepository payments,
-                          CustomerCart cart, CustomerMessages messages) {
+                          CustomerCart cart, CustomerMessages messages, LoyaltyService loyalty) {
         this.sessions = sessions;
         this.showtimes = showtimes;
         this.auditoriums = auditoriums;
@@ -79,6 +83,7 @@ public class BookingService {
         this.payments = payments;
         this.cart = cart;
         this.messages = messages;
+        this.loyalty = loyalty;
     }
 
     @Transactional(readOnly = true)
@@ -133,6 +138,7 @@ public class BookingService {
         // All validation precedes replacement so a conflict leaves the old selection intact.
         previous.stream().filter(h -> !nextIds.contains(h.getSeat().getId()))
                 .forEach(h -> h.setStatus(HoldStatus.EXPIRED_RELEASED));
+        holds.flush();
         for (Seat seat : selected) {
             if (previousBySeat.containsKey(seat.getId())) continue;
             SeatHold hold = new SeatHold();
@@ -220,12 +226,17 @@ public class BookingService {
         CartInput cartInput = counter ? charge.cart() : input == null ? null : input.cart();
         CustomerCart.Selection selection = cartInput == null ? null
                 : cart.price(order.getCinema().getId(), cartInput, total, ctx.now(), true);
+        int points = cartInput == null ? 0 : cartInput.requestedPoints();
+        if (counter && points > 0) throw conflict("Chỉ dùng điểm thành viên khi đặt vé online");
         if (selection != null) {
+            Quote priced = loyalty.applyPoints(session.getUser(), selection.quote(), points, true);
             order.setPromotion(selection.promotion());
-            order.setProductSubtotal(selection.quote().comboSubtotal());
-            order.setDiscountAmount(selection.quote().discount());
-            order.setFinalAmount(selection.quote().total());
-            if (!selection.quote().products().isEmpty()) order.setFnbFulfillmentStatus(FnbStatus.UNCLAIMED);
+            order.setProductSubtotal(priced.comboSubtotal());
+            order.setDiscountAmount(priced.discount());
+            order.setPointsUsed(priced.pointsUsed());
+            order.setPointsDiscountAmount(priced.pointsDiscount());
+            order.setFinalAmount(priced.total());
+            if (!priced.products().isEmpty()) order.setFnbFulfillmentStatus(FnbStatus.UNCLAIMED);
         }
         order.setExpiresAt(deadline);
         if (counter && charge.amount().compareTo(order.getFinalAmount()) != 0) {
@@ -235,6 +246,7 @@ public class BookingService {
         if (!counter && demoPaymentEnabled) order.setDemoPaymentToken(UUID.randomUUID());
         order = orders.save(order);
         if (selection != null) cart.reserve(order, selection);
+        loyalty.redeem(order);
         session.setOrder(order);
         session.setStatus(BookingSessionStatus.CHECKOUT);
         for (SeatHold hold : selected) hold.setOrder(order);
@@ -373,6 +385,7 @@ public class BookingService {
         }
         order.setPaymentStatus(PaymentStatus.PAID);
         messages.ticketIssued(order, showtime);
+        loyalty.earnFromOrder(order);
     }
 
     private UUID demoSessionId(UUID token) {
@@ -545,7 +558,12 @@ public class BookingService {
         if (selected.isEmpty()) throw gone("Ghế đã hết thời gian giữ");
         var showtime = ctx.session().getShowtime();
         BigDecimal total = subtotal(selected.stream().map(SeatHold::getSeat).toList(), priceMap(showtime.getId()));
-        return cart.price(showtime.getAuditorium().getCinema().getId(), input, total, ctx.now(), false).quote();
+        Quote quote = cart.price(showtime.getAuditorium().getCinema().getId(), input, total, ctx.now(), false).quote();
+        int points = input == null ? 0 : input.requestedPoints();
+        if (points > 0 && !StaffScope.hasRole(ctx.session().getUser(), "Customer")) {
+            throw conflict("Chỉ dùng điểm thành viên khi đặt vé online");
+        }
+        return loyalty.applyPoints(ctx.session().getUser(), quote, points, false);
     }
 
     @Transactional(readOnly = true)
@@ -600,14 +618,26 @@ public class BookingService {
                 new Film(movie.getId(), movie.getTitle(), movie.getPosterUrl(), movie.getDurationMinutes(), movie.getAgeRating()),
                 new CinemaInfo(cinema.getId(), cinema.getCinemaName()),
                 new ShowtimeInfo(showtime.getId(), movie.getId(), movie.getTitle(), cinema.getId(), cinema.getCinemaName(),
-                    room.getId(), room.getName(), showtime.getStartTime(), showtime.getEndTime()), contact,
+                    room.getId(), room.getName(), showtime.getStartTime(), showtime.getEndTime(), formatOf(showtime)), contact,
                 held.isEmpty() ? issued.stream().map(t -> new TicketSeat(t.getSeat().getId(), t.getSeat().getRowLabel() + t.getSeat().getColNumber())).toList() : held,
                 cart.lines(order), order.getTicketSubtotal(), order.getProductSubtotal(), order.getDiscountAmount(),
                 order.getFinalAmount(), stamp(order.getCreatedAt()), stamp(order.getExpiresAt()), stamp(now), token,
                 token == null ? null : demoOrigin(), issued.isEmpty() ? List.of() : List.of(order.getOrderCode()),
                 issued.isEmpty() ? List.of() : List.of(new AdmissionTicket(order.getOrderCode(),
                         String.join(", ", issued.stream().map(t -> t.getSeat().getRowLabel() + t.getSeat().getColNumber()).toList()),
-                        order.getDemoPaymentToken() != null || issued.get(0).getTicketCode().startsWith("BB-DEMO-"))));
+                        order.getDemoPaymentToken() != null || issued.get(0).getTicketCode().startsWith("BB-DEMO-"))),
+                order.getPointsUsed() == null ? 0 : order.getPointsUsed(),
+                order.getPointsDiscountAmount() == null ? BigDecimal.ZERO : order.getPointsDiscountAmount(),
+                refundInfo(order, showtime, issued, now));
+    }
+
+    private RefundInfo refundInfo(Order order, Showtime showtime, List<Ticket> issued, LocalDateTime now) {
+        RefundRecord refunded = order.getPaymentStatus() != PaymentStatus.REFUNDED || refunds == null ? null
+                : refunds.findByOrderId(order.getId()).map(r -> new RefundRecord(r.getKind(), r.getPercent(), r.getAmount(),
+                        r.getFee(), r.getPaymentMethod(), r.getReason(), stamp(r.getCreatedAt()))).orElse(null);
+        var quote = RefundPolicy.quote(order, showtime, issued.stream().anyMatch(t -> t.getCheckedInAt() != null), now);
+        return new RefundInfo(quote.allowed(), quote.percent(), quote.amount(), quote.fee(),
+                stamp(quote.fullRefundUntil()), stamp(quote.deadline()), quote.blockedReason(), refunded);
     }
 
     public SessionResponse cancelSession(UUID sessionId, String email) {
@@ -665,6 +695,9 @@ public class BookingService {
                 session.setStatus(BookingSessionStatus.EXPIRED);
             }
         }
+        // Ghi ngay việc trả ghế hết hạn: lượt giữ mới được INSERT ngay khi save (khóa IDENTITY) trong khi UPDATE chỉ chạy
+        // lúc flush, nên nếu không flush thì chỉ mục ux_seat_holds_active_seat sẽ thấy hai lượt HOLDING cho cùng ghế.
+        holds.flush();
         return current;
     }
 
@@ -682,6 +715,7 @@ public class BookingService {
             if (session.getOrder().getPromotion() != null || session.getOrder().getProductSubtotal().signum() > 0 ||
                     session.getOrder().getFnbFulfillmentStatus() == FnbStatus.UNCLAIMED) cart.release(session.getOrder());
             session.getOrder().setPaymentStatus(PaymentStatus.EXPIRED);
+            loyalty.refund(session.getOrder());
         }
     }
 
@@ -757,9 +791,12 @@ public class BookingService {
                     hold == null ? null : stamp(hold.getExpiresAt()));
         }).toList();
         ShowtimeInfo info = new ShowtimeInfo(showtime.getId(), showtime.getMovie().getId(), showtime.getMovie().getTitle(),
-                cinema.getId(), cinema.getCinemaName(), room.getId(), room.getName(), showtime.getStartTime(), showtime.getEndTime());
+                cinema.getId(), cinema.getCinemaName(), room.getId(), room.getName(), showtime.getStartTime(), showtime.getEndTime(),
+                formatOf(showtime));
         return new SeatMapResponse(info, room.getTotalRows(), room.getTotalCols(), SeatLayoutSupport.settingsOf(room), stamp(now), result);
     }
+
+    private static String formatOf(Showtime showtime) { return showtime.getFormat() == null ? TicketPricing.DEFAULT_FORMAT : showtime.getFormat(); }
 
     private SessionResponse response(BookingSession session, LocalDateTime now, List<SeatHold> current) {
         List<SeatHold> selected = selectedHolds(session, now, current);

@@ -121,6 +121,13 @@ public class CinemaManagementService {
     }
 
     @Transactional
+    public SeatTypeResponse updateSeatTypeSurcharge(Integer id, SeatTypeSurchargeRequest body) {
+        SeatType type = seatType(id);
+        type.setDefaultSurcharge(body.defaultSurcharge());
+        return seatTypeResponse(seatTypes.save(type));
+    }
+
+    @Transactional
     public SeatMapResponse generateSeats(Long auditoriumId, GenerateSeatsRequest body) {
         Auditorium room = emptyLockedRoom(auditoriumId);
         SeatType defaultType = seatType(body.defaultSeatTypeId());

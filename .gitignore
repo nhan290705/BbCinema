@@ -1,3 +1,10 @@
+# Thư mục làm việc riêng của trợ lý (cấu hình chạy thử, tài khoản thử) - không đưa lên kho mã
+.claude/
+
+# Tệp rác của hệ điều hành và tệp khóa tạm khi đang mở tài liệu Word
+.DS_Store
+~$*
+
 # Cấu hình IDE (IntelliJ, VS Code)
 .idea/
 *.iml

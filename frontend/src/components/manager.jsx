@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, request } from '../api.js'
-import { dateKey, money } from '../lib.js'
+import { dateKey, money, seatTypeLabel } from '../lib.js'
 import { Button, CinemaLogo, Empty, Field, Icon, Loading } from './ui.jsx'
 import { IncidentList, useData } from './staff.jsx'
 import { ManagerApprovalQueue, ManagerCatalogProposal } from './manager-approvals.jsx'
@@ -22,13 +22,15 @@ const label = {
   ACTIVE: 'Hoạt động', LOCKED: 'Đã khóa', MAINTENANCE: 'Bảo trì', INACTIVE: 'Ngừng hoạt động',
   AVAILABLE: 'Khả dụng', BLOCKED: 'Khóa lượt bán mới', BROKEN: 'Ghế hỏng',
   PAUSED: 'Tạm ngừng bán', OUT_OF_STOCK: 'Hết hàng',
-  PENDING_APPROVAL: 'Chờ Admin xử lý', DRAFT: 'Chờ quản lý duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối',
+  PENDING_APPROVAL: 'Chờ Admin duyệt', DRAFT: 'Chờ Admin duyệt', APPROVED: 'Đã duyệt · đã áp dụng', REJECTED: 'Từ chối',
   CASH_AT_COUNTER: 'Tiền mặt tại quầy', DEMO_QR: 'QR mô phỏng', POS_COUNTER: 'Tại quầy', ONLINE_APP: 'Online',
   CHECK_IN: 'Kiểm vé', SERVE_COMBO: 'Giao combo', RESEND_TICKET: 'Gửi lại vé', REPRINT_TICKET: 'In lại vé',
   ASSIGN_SHIFT: 'Phân ca', MOVE_SHIFT: 'Điều chỉnh ca', CONFIRM_SHIFT: 'Xác nhận ca', HANDOFF_SHIFT: 'Bàn giao ca',
   MARK_SHIFT_ABSENT: 'Ghi nhận vắng ca', CLOSE_SHIFT: 'Chốt ca', STOCK_ADJUST: 'Điều chỉnh tồn',
   ROOM_STATUS: 'Đổi trạng thái phòng', SEAT_STATUS: 'Đổi trạng thái ghế', PROPOSE_SHOWTIME: 'Đề xuất lịch',
   REVIEW_SHOWTIME: 'Duyệt đề xuất', HELD: 'Đang giữ', SOLD: 'Đã bán',
+  PAID: 'Đã thanh toán', PENDING: 'Chờ thanh toán', EXPIRED: 'Hết hạn', FAILED: 'Thất bại', REFUNDED: 'Đã hoàn tiền',
+  REFUND_ORDER: 'Hoàn tiền đơn', CUSTOMER_CANCEL: 'Khách tự hủy', SHOWTIME_CANCELLED: 'Rạp hủy suất', MANAGER: 'Quản lý hoàn tiền',
   SERVICE: 'Dịch vụ', COMBO: 'Combo', POPCORN: 'Bắp rang', DRINK: 'Nước uống', SNACK: 'Đồ ăn nhẹ',
   OPEN: 'Mới tiếp nhận', IN_PROGRESS: 'Đang xử lý', CLOSED: 'Đã đóng', MAINTENANCE: 'Bảo trì',
 }
@@ -141,6 +143,19 @@ function Schedule({ initialDate, open, cinemaId }) {
   const [showCreate, setShowCreate] = useState(false)
   const [createError, setCreateError] = useState('')
   const [createBusy, setCreateBusy] = useState(false)
+  const [quote, setQuote] = useState(null)
+  // Gợi ý giá ghế thường từ bảng giá chung (ngày thường/cuối tuần/lễ, suất sáng/khuya, 2D/3D); Quản lý vẫn sửa được.
+  const fillQuote = async (event) => {
+    const form = event.currentTarget.form
+    const startTime = form.elements.startTime.value
+    if (!startTime) { form.elements.startTime.reportValidity(); return }
+    setCreateError('')
+    try {
+      const result = await request(apiUrl('/api/manager/pricing/quote', { startTime: startTime.length === 16 ? `${startTime}:00` : startTime, format: form.elements.format.value }))
+      form.elements.basePrice.value = result.standardPrice
+      setQuote(result)
+    } catch (error) { setCreateError(error.message) }
+  }
   const createShowtime = async (event) => {
     event.preventDefault()
     const form = event.currentTarget
@@ -148,16 +163,19 @@ function Schedule({ initialDate, open, cinemaId }) {
     const basePrice = Number(data.get('basePrice'))
     const body = {
       movieId: Number(data.get('movieId')), cinemaId, auditoriumId: Number(data.get('auditoriumId')),
-      startTime: data.get('startTime'), basePrice,
-      prices: (options.data?.seatTypes || []).map((type) => ({ seatTypeId: type.id, price: Math.max(0, basePrice + Number(type.surcharge || 0)) })),
+      startTime: data.get('startTime'), basePrice, format: data.get('format') || '2D',
+      // Máy chủ tính lại theo cùng công thức: giá ghế thường × số ô + phụ thu loại ghế.
+      prices: (options.data?.seatTypes || []).map((type) => ({ seatTypeId: type.id, price: Math.max(0, basePrice * Math.max(1, Number(type.seatSpan) || 1) + Number(type.surcharge || 0)) })),
     }
     setCreateBusy(true); setCreateError('')
-    try { await change(`${management}/showtimes`, body); form.reset(); setShowCreate(false); timetable.reload() }
+    try { await change(`${management}/showtimes`, body); form.reset(); setQuote(null); setShowCreate(false); timetable.reload() }
     catch (error) { setCreateError(error.message) } finally { setCreateBusy(false) }
   }
   const setStatus = async (row, status) => {
-    const action = status === 'CANCELLED' ? 'hủy' : 'mở bán'
-    if (!window.confirm(`Bạn có chắc muốn ${action} suất ${row.film} lúc ${fmt(row.start)}?`)) return
+    const question = status === 'CANCELLED'
+      ? `Hủy suất ${row.film} lúc ${fmt(row.start)}? Mọi vé đã bán được hoàn 100% và khách nhận thông báo. Không thể hoàn tác.`
+      : `Bạn có chắc muốn mở bán suất ${row.film} lúc ${fmt(row.start)}?`
+    if (!window.confirm(question)) return
     try { await change(`${management}/showtimes/${row.id}/status`, { status }, 'PATCH'); timetable.reload() }
     catch (error) { window.alert(error.message) }
   }
@@ -175,10 +193,14 @@ function Schedule({ initialDate, open, cinemaId }) {
               {options.data?.movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title} · {movie.durationMinutes} phút</option>)}</select></Field>
             <Field label="Phòng chiếu"><select name="auditoriumId" required defaultValue=""><option value="">Chọn phòng đang hoạt động</option>
               {options.data?.rooms.filter((room) => room.status === 'ACTIVE').map((room) => <option key={room.id} value={room.id}>{room.name} · {room.available} ghế</option>)}</select></Field>
-            <Field label="Bắt đầu chiếu"><input type="datetime-local" name="startTime" required/></Field>
-            <Field label="Giá vé cơ bản"><input type="number" name="basePrice" min="0" step="1000" required/></Field>
+            <Field label="Bắt đầu chiếu"><input type="datetime-local" name="startTime" required onChange={() => setQuote(null)}/></Field>
+            <Field label="Định dạng"><select name="format" defaultValue="2D" onChange={() => setQuote(null)}><option value="2D">2D</option><option value="3D">3D</option></select></Field>
+            <Field label="Giá ghế thường"><input type="number" name="basePrice" min="0" step="1000" required/></Field>
           </div>
-          <p>Giá cho từng loại ghế được tính từ giá cơ bản và phụ thu của loại ghế. Hệ thống tự kiểm tra trùng phòng và thời gian dọn.</p>
+          <p>Giá từng loại ghế = giá ghế thường × số ô ghế + phụ thu của loại ghế (ghế đôi tính cả cặp). Hệ thống tự kiểm tra trùng phòng và thời gian dọn.</p>
+          <Button type="button" variant="secondary" onClick={fillQuote}>Tính theo bảng giá</Button>
+          {quote && <ul className="manager-price-rules">{quote.rules.map((rule) => <li key={rule}>{rule}</li>)}
+            <li>Dự kiến: {(options.data?.seatTypes || []).map((type) => `${type.name} ${money(Number(quote.standardPrice) * Math.max(1, Number(type.seatSpan) || 1) + Number(type.surcharge || 0))}`).join(' · ')}</li></ul>}
           {!options.data?.movies.length && options.data && <p>Chưa có phim đủ điều kiện để tạo suất.</p>}
           <Button type="submit" busy={createBusy} disabled={!options.data?.movies.length || !options.data?.rooms.some((room) => room.status === 'ACTIVE')}>Lưu suất chiếu</Button>
         </form>
@@ -349,7 +371,7 @@ function Rooms() {
           <Field label="Số hàng ghế"><input name="rows" type="number" min="1" max="100" required/></Field>
           <Field label="Số cột"><input name="cols" type="number" min="1" max="100" required/></Field>
           <Field label="Loại ghế mặc định"><select name="defaultSeatTypeId" required defaultValue="">
-            <option value="">Chọn loại ghế</option>{seatTypes.data?.map((type) => <option key={type.id} value={type.id}>{type.typeName} · {type.seatSpan} ô</option>)}
+            <option value="">Chọn loại ghế</option>{seatTypes.data?.map((type) => <option key={type.id} value={type.id}>{seatTypeLabel(type.typeName)} · {type.seatSpan} ô</option>)}
           </select></Field>
         </div>
       </ActionForm>
@@ -383,6 +405,62 @@ function Rooms() {
         <p>Khóa lượt bán mới giữ nguyên các lượt đang giữ và vé đã phát. Chuyển sang Ghế hỏng sau khi hết lượt giữ.</p>
       </ActionForm>
     </section>}
+  </section>
+}
+
+function Refunds() {
+  const [found, setFound] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const lookup = async (event) => {
+    event.preventDefault()
+    const code = String(new FormData(event.currentTarget).get('code')).trim()
+    if (!code) return
+    setBusy(true); setError(''); setFound(null)
+    try { setFound(await request(`${management}/orders/${encodeURIComponent(code)}`)) }
+    catch (failure) { setError(failure.message) } finally { setBusy(false) }
+  }
+  return <section className="staff-card"><h2>Hoàn tiền đơn</h2>
+    <p>Tra cứu đơn của rạp theo mã để hoàn 100% khi khách khiếu nại. Khách tự hủy online theo chính sách: hoàn 100% nếu hủy trước giờ chiếu 24 tiếng, 70% nếu hủy đến trước 2 tiếng. Hủy suất chiếu sẽ tự hoàn tiền mọi vé đã bán.</p>
+    <form className="manager-action-form" onSubmit={lookup}>
+      <Field label="Mã đơn"><input name="code" required maxLength={50} autoComplete="off"/></Field>
+      <Button type="submit" busy={busy} icon="search">Tra cứu</Button>
+    </form>
+    {error && <p className="form-alert" role="alert">{error}</p>}
+    {found && <RefundCase key={found.orderCode + found.status} data={found} onRefunded={setFound}/>}
+  </section>
+}
+
+function RefundCase({ data, onRefunded }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const refund = async (event) => {
+    event.preventDefault()
+    const reason = String(new FormData(event.currentTarget).get('reason')).trim()
+    if (!window.confirm(`Hoàn ${money(data.total)} cho đơn ${data.orderCode}? Vé bị hủy, ghế mở bán lại và không thể hoàn tác.`)) return
+    setBusy(true); setError('')
+    try { onRefunded(await change(`${management}/orders/${encodeURIComponent(data.orderCode)}/refund`, { reason })) }
+    catch (failure) { setError(failure.message) } finally { setBusy(false) }
+  }
+  return <section className="staff-result">
+    <h3>Đơn {data.orderCode} · {text(data.status)}</h3>
+    <dl className="staff-totals">
+      <dt>Khách</dt><dd>{data.customer}{data.contact && ` · ${data.contact}`}</dd>
+      <dt>Kênh · thanh toán</dt><dd>{text(data.channel)} · {text(data.paymentMethod)}{data.paidAt && ` · ${fmt(data.paidAt)}`}</dd>
+      {data.film && <><dt>Suất chiếu</dt><dd>{data.film} · {data.room} · {fmt(data.start)}{data.showtimeStatus === 'CANCELLED' && ' · đã hủy'}</dd></>}
+      {data.seats.length > 0 && <><dt>Ghế</dt><dd>{data.seats.join(', ')}</dd></>}
+      {data.products.length > 0 && <><dt>Bắp nước</dt><dd>{data.products.map((p) => `${p.quantity} × ${p.name}`).join(' · ')}{data.fnbStatus === 'SERVED' && ' · đã giao'}</dd></>}
+      <dt>Tổng tiền</dt><dd>{money(data.total)}</dd>
+      {data.checkedIn > 0 && <><dt>Vé đã soát</dt><dd>{data.checkedIn}</dd></>}
+    </dl>
+    {data.refund && <p className="manager-approval-result" role="status"><Icon name="check" size={18}/>
+      Đã hoàn {money(data.refund.amount)} ({data.refund.percent}%) · {text(data.refund.kind)}{data.refund.requestedBy && ` · ${data.refund.requestedBy}`} · {fmt(data.refund.createdAt)} · {data.refund.reason}</p>}
+    {data.refundable ? <form className="manager-action-form" onSubmit={refund}>
+      <Field label="Lý do hoàn tiền (gửi cho khách)"><textarea name="reason" required minLength={5} maxLength={500}/></Field>
+      <p>Vé bị hủy, ghế được mở bán lại, khách nhận thông báo; điểm đã dùng được trả lại.{data.paymentMethod === 'CASH_AT_COUNTER' && ' Trả lại tiền mặt cho khách tại quầy.'}</p>
+      <Button type="submit" variant="danger" busy={busy}>Hoàn {money(data.total)} (100%)</Button>
+      {error && <p className="form-alert" role="alert">{error}</p>}
+    </form> : !data.refund && <p>{data.blockedReason}</p>}
   </section>
 }
 
@@ -427,6 +505,14 @@ function Reports({ initialDate }) {
         render={(r) => [r.code, <>{r.film}<br/>{r.room} · {fmt(r.start)}</>,
           <>{text(r.channel)} · {text(r.method)}{r.simulated && <small> · Mô phỏng</small>}</>, r.staff || '—', r.tickets, money(r.amount)]}/>
         : <p>Không có đơn đã thanh toán phù hợp.</p>}
+      <section className="staff-result"><h3>Hoàn tiền theo ngày hoàn</h3>
+        <p>Đơn đã hoàn không còn tính vào doanh thu ở trên; phí hủy rạp giữ lại được ghi riêng.</p>
+        <dl className="staff-totals"><dt>Đơn đã hoàn</dt><dd>{data.refunds.orders}</dd>
+          <dt>Tiền đã hoàn</dt><dd>{money(data.refunds.refunded)}</dd><dt>Phí hủy rạp giữ lại</dt><dd>{money(data.refunds.retainedFees)}</dd></dl>
+        {data.refunds.rows.length > 0 && <Table columns={['Đơn', 'Hình thức', 'Đã hoàn', 'Phí hủy', 'Lý do', 'Thời điểm']} rows={data.refunds.rows}
+          render={(r) => [r.code, <>{text(r.kind)}{r.requestedBy && <small> · {r.requestedBy}</small>}</>,
+            `${money(r.amount)} (${r.percent}%)`, money(r.fee), r.reason, fmt(r.createdAt)]}/>}
+      </section>
     </>}</Result>
     <section className="staff-result"><h3>Doanh thu tại quầy theo nhân viên</h3>
       <p>Đơn QR chỉ được tính sau khi khách xác nhận; QR hiện dùng thanh toán mô phỏng để kiểm tra quy trình.</p>
@@ -576,22 +662,22 @@ function MaintenanceDesk() {
 function ProposalList({ rows, admin, reload }) {
   const [selected, setSelected] = useState(null)
   const current = rows.find((row) => row.id === selected)
-  const actionable = admin ? 'PENDING_APPROVAL' : 'DRAFT'
-  const endpoint = admin ? approval : `${management}/proposals`
+  // Only the Admin decides; DRAFT is a proposal filed before Admin became the only approver.
+  const actionable = (row) => admin && ['PENDING_APPROVAL', 'DRAFT'].includes(row?.status)
   return <>
     <Table columns={['Suất', 'Giờ hiện tại / đề xuất', 'Lý do', 'Trạng thái']} rows={rows} render={(row) => [
       <><strong>{row.film}</strong><br/>{row.cinema} · {row.room} · #{row.showtimeId}</>,
       <>{fmt(row.oldStart)}<br/>{fmt(row.newStart)}</>, <>{row.reason}<br/><small>{row.submittedBy}</small></>,
       <>{text(row.status)}{row.review && <p>{row.reviewedBy} · {row.review}</p>}
-        {row.status === actionable && <Button variant="secondary" onClick={() => setSelected(row.id)}>{admin ? 'Xử lý đề xuất' : 'Duyệt giờ mới'}</Button>}
+        {actionable(row) && <Button variant="secondary" onClick={() => setSelected(row.id)}>Xử lý đề xuất</Button>}
         {admin && row.status === 'APPROVED' && <a className="text-link" href="/showtime-management.html">Mở quản lý suất chiếu</a>}</>,
     ]}/>
-    {current?.status === actionable && <section className="staff-result">
+    {actionable(current) && <section className="staff-result">
       <h3>Xử lý đề xuất #{current.id}</h3>
-      <ActionForm key={current.id} label="Lưu quyết định" action={(v) => change(`${endpoint}/${current.id}/review`, {
+      <ActionForm key={current.id} label="Lưu quyết định" action={(v) => change(`${approval}/${current.id}/review`, {
         approved: v.decision === 'approve', note: v.reason,
       })} onDone={() => { setSelected(null); reload() }}>
-        <Field label="Quyết định"><select name="decision" required><option value="approve">{admin ? "Chuyển quản lý duyệt" : "Duyệt và áp dụng"}</option><option value="reject">Từ chối</option></select></Field>
+        <Field label="Quyết định"><select name="decision" required><option value="approve">Duyệt và áp dụng giờ mới</option><option value="reject">Từ chối</option></select></Field>
         <Reason label="Ghi chú xử lý"/>
       </ActionForm>
     </section>}
@@ -603,9 +689,9 @@ export function AdminScheduleProposals() {
   const proposals = useData(apiUrl(approval, { status }))
   return <main className="staff-workspace"><section className="staff-card">
     <h2>Duyệt đề xuất lịch chiếu</h2>
-    <p>Sau khi Admin xử lý, quản lý của rạp duyệt lần cuối. Hệ thống áp dụng giờ mới sau bước duyệt này.</p>
+    <p>Duyệt là áp dụng giờ mới ngay và báo cho khách đã đặt vé của suất đó. Từ chối cần ghi lý do để quản lý rạp nắm được.</p>
     <Field label="Trạng thái"><select value={status} onChange={(event) => setStatus(event.target.value)}>
-      <option value="">Tất cả</option>{['PENDING_APPROVAL', 'DRAFT', 'APPROVED', 'REJECTED'].map((item) => <option key={item} value={item}>{text(item)}</option>)}
+      <option value="">Tất cả</option>{['PENDING_APPROVAL', 'APPROVED', 'REJECTED'].map((item) => <option key={item} value={item}>{text(item)}</option>)}
     </select></Field>
     <Result resource={proposals}>{(rows) => <ProposalList rows={rows} admin reload={proposals.reload}/>}</Result>
   </section></main>
@@ -614,8 +700,8 @@ export function AdminScheduleProposals() {
 const managerSections = [
   ['Tổng quan', [['overview', 'Tổng quan rạp', 'eye']]],
   ['Nhân sự', [['employees', 'Quản lý nhân viên', 'user']]],
-  ['Lịch & nội dung', [['approvals', 'Duyệt phim và suất chiếu', 'shield'], ['propose', 'Gửi đề xuất', 'plus'], ['schedule', 'Lịch chiếu', 'calendar']]],
-  ['Vận hành rạp', [['checks', 'Kiểm vé', 'ticket'], ['shifts', 'Ca làm', 'clock'], ['cash', 'Chốt tiền quầy', 'card'],
+  ['Lịch & nội dung', [['approvals', 'Đề xuất đã gửi', 'shield'], ['propose', 'Gửi đề xuất', 'plus'], ['schedule', 'Lịch chiếu', 'calendar']]],
+  ['Vận hành rạp', [['checks', 'Kiểm vé', 'ticket'], ['shifts', 'Ca làm', 'clock'], ['cash', 'Chốt tiền quầy', 'card'], ['refunds', 'Hoàn tiền đơn', 'refresh'],
     ['inventory', 'Sản phẩm và dịch vụ', 'popcorn'], ['rooms', 'Phòng và ghế', 'seat'],
     ['incidents', 'Sự cố và bàn giao', 'info'], ['maintenance', 'Bảo trì', 'edit']]],
   ['Theo dõi', [['reports', 'Báo cáo', 'download'], ['audit', 'Nhật ký', 'edit']]],
@@ -633,7 +719,7 @@ export function ManagerWorkspace() {
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const title = managerTabs.find(([id]) => id === tab)[1]
-  const pending = approvals.data?.filter((row) => row.status === 'PENDING_APPROVAL').length || 0
+  const pending = approvals.data?.filter((row) => ['PENDING_APPROVAL', 'DRAFT'].includes(row.status)).length || 0
   useEffect(() => {
     const sync = () => { setTab(activeManagerTab()); setCheckShowtime(null); setMenuOpen(false) }
     const close = (event) => { if (event.key === 'Escape') setMenuOpen(false) }
@@ -672,7 +758,7 @@ export function ManagerWorkspace() {
           <p>{group}</p>
           {entries.map(([id, name, icon]) => <a key={id} href={`#${id}`} aria-current={tab === id ? 'page' : undefined}
             onClick={(event) => { event.preventDefault(); open(id) }}>
-            <Icon name={icon} size={18}/><span>{name}</span>{id === 'approvals' && pending > 0 && <b aria-label={`${pending} yêu cầu chờ duyệt`}>{pending}</b>}
+            <Icon name={icon} size={18}/><span>{name}</span>{id === 'approvals' && pending > 0 && <b aria-label={`${pending} đề xuất chờ Admin duyệt`}>{pending}</b>}
           </a>)}
         </div>)}
       </nav>
@@ -691,7 +777,7 @@ export function ManagerWorkspace() {
         {desk.error ? <Empty icon="lock" title={desk.error}/> : !desk.data ? <Loading/> : <>
           {tab === 'overview' && <>
             <section className="manager-welcome"><div><p>{desk.data.cinemaName}</p><h2>Vận hành rạp hôm nay</h2></div>
-              <Button icon="shield" onClick={() => open('approvals')}>{pending ? `Duyệt ${pending} yêu cầu` : 'Mở danh sách duyệt'}</Button>
+              <Button icon="shield" onClick={() => open('approvals')}>{pending ? `${pending} đề xuất chờ Admin duyệt` : 'Xem đề xuất đã gửi'}</Button>
             </section>
             <Overview date={date} onDate={setDate} open={open}/>
           </>}
@@ -702,6 +788,7 @@ export function ManagerWorkspace() {
           {tab === 'checks' && <Checks key={checkShowtime || 'all'} initial={checkShowtime}/>}
           {tab === 'shifts' && <Shifts key="shift" initialDate={date}/>}
           {tab === 'cash' && <Shifts key="cash" initialDate={date} cash/>}
+          {tab === 'refunds' && <Refunds/>}
           {tab === 'inventory' && <Inventory/>}
           {tab === 'rooms' && <Rooms/>}
           {tab === 'incidents' && <Incidents/>}

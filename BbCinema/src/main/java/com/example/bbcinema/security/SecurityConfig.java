@@ -45,7 +45,7 @@ public class SecurityConfig {
                     "/", "/login", "/register", "/login.html", "/register.html", "/auth.css", "/auth.js", "/auth-art.svg",
                     "/brand.css", "/images/LogoBb.png", "/catalog-approvals.js", "/catalog-approvals.css",
                     "/home", "/customer/**", "/images/**",
-                    "/admin.html", "/admin.css", "/admin-shell.js", "/admin-dashboard.js",
+                    "/admin.html", "/admin.css", "/admin-shell.js", "/admin-dashboard.js", "/admin-revenue.js", "/admin-revenue.css",
                     "/admin-employees.html", "/admin-employees.js", "/admin-employees.css",
                     "/admin-offers.js", "/admin-offers.css",
                     "/cinema-management.html", "/cinema-management.css", "/cinema-management.js",
@@ -57,7 +57,7 @@ public class SecurityConfig {
                     "/api/pay/demo/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/pay/demo/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/movies/now-showing", "/api/movies/coming-soon",
-                    "/api/movies/list-cinemahomepage", "/api/showtimes").permitAll()
+                    "/api/movies/list-cinemahomepage", "/api/showtimes", "/api/showtimes/on-sale-movies").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/offers/catalog", "/api/offers/validate").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/password-reset", "/api/auth/password-reset/verify", "/api/auth/password-reset/confirm").permitAll()
                 .requestMatchers("/api/showtimes/*/seat-map", "/api/showtimes/*/booking-sessions",
@@ -65,8 +65,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.HEAD, "/api/movies/now-showing").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/banners").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/api/banners").permitAll()
-                .requestMatchers(HttpMethod.GET, "/demo/posters/**", "/uploads/posters/**").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/demo/posters/**", "/uploads/posters/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/demo/posters/**", "/catalog/posters/**", "/uploads/posters/**").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/demo/posters/**", "/catalog/posters/**", "/uploads/posters/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/cinemas", "/api/cinemas/**", "/api/auditoriums", "/api/auditoriums/**")
                     .access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager("isAuthenticated() and !hasRole('MANAGER')"))
                 .requestMatchers(HttpMethod.HEAD, "/api/cinemas", "/api/cinemas/**", "/api/auditoriums", "/api/auditoriums/**")
@@ -84,6 +84,14 @@ public class SecurityConfig {
                 .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint((req, res, ex) -> {
+                    // Trình duyệt mở thẳng một trang cần đăng nhập (vd. /staff) → đưa về trang đăng nhập thay vì hiện JSON.
+                    // API và các lời gọi fetch vẫn nhận 401 JSON như cũ.
+                    String accept = req.getHeader("Accept");
+                    if ("GET".equals(req.getMethod()) && !req.getRequestURI().startsWith(req.getContextPath() + "/api/")
+                            && accept != null && accept.contains("text/html")) {
+                        res.sendRedirect(req.getContextPath() + "/login");
+                        return;
+                    }
                     res.setStatus(401); res.setContentType("application/json;charset=UTF-8");
                     mapper.writeValue(res.getWriter(), Map.of("message", "Vui lòng đăng nhập"));
                 })

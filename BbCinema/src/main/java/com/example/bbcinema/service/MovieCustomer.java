@@ -32,7 +32,10 @@ public class MovieCustomer {
                         movie.getGenres().stream()
                                 .map(genre -> genre.getGenreName())
                                 .sorted()
-                                .toList()
+                                .toList(),
+                        movie.getDescription(),
+                        movie.getDirector(),
+                        movie.getCastList()
                 ))
                 .toList();
     }
@@ -50,7 +53,10 @@ public class MovieCustomer {
                         movie.getGenres().stream()
                                 .map(genre -> genre.getGenreName())
                                 .sorted()
-                                .toList()
+                                .toList(),
+                        movie.getDescription(),
+                        movie.getDirector(),
+                        movie.getCastList()
                 ))
                 .toList();
     }

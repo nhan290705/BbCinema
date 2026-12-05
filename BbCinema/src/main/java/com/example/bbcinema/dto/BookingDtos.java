@@ -28,7 +28,7 @@ public final class BookingDtos {
 
     public record ShowtimeInfo(Long showtimeId, Long movieId, String movieTitle, Long cinemaId,
                                String cinemaName, Long auditoriumId, String auditoriumName,
-                               LocalDateTime startTime, LocalDateTime endTime) {}
+                               LocalDateTime startTime, LocalDateTime endTime, String format) {}
 
     public record SeatView(Long seatId, String label, String rowLabel, Integer colNumber, Integer gridX,
                            Integer gridY, Integer widthUnits, Integer seatTypeId, String seatTypeName,
@@ -49,13 +49,27 @@ public final class BookingDtos {
     public record Recipient(@NotBlank @Size(max = 100) String fullName,
                             @NotBlank @Email @Size(max = 120) String email,
                             @NotBlank @Pattern(regexp = "0[0-9]{9}") String phone) {}
+    /** {@code points}: membership points the customer wants to redeem (online bookings only). */
     public record CartInput(@Size(max = 30) Map<@Positive Long, @NotNull @Min(0) @Max(10) Integer> quantities,
-                            @Size(max = 50) String promo) {}
+                            @Size(max = 50) String promo,
+                            @Min(0) @Max(1_000_000) Integer points) {
+        public CartInput(Map<Long, Integer> quantities, String promo) { this(quantities, promo, null); }
+        public int requestedPoints() { return points == null ? 0 : points; }
+    }
     public record CheckoutInput(@NotNull @Valid Recipient recipient, @Valid CartInput cart) {}
     public record MenuItem(Long id, String name, String category, BigDecimal price, int stock) {}
     public record ProductLine(Long id, String name, int quantity, BigDecimal unitPrice, BigDecimal total) {}
     public record Quote(BigDecimal ticketSubtotal, BigDecimal comboSubtotal, BigDecimal discount, BigDecimal total,
-                        List<ProductLine> products) {}
+                        List<ProductLine> products, int pointsUsed, BigDecimal pointsDiscount) {
+        public Quote(BigDecimal ticketSubtotal, BigDecimal comboSubtotal, BigDecimal discount, BigDecimal total,
+                     List<ProductLine> products) {
+            this(ticketSubtotal, comboSubtotal, discount, total, products, 0, BigDecimal.ZERO);
+        }
+
+        public Quote withPoints(int points, BigDecimal value) {
+            return new Quote(ticketSubtotal, comboSubtotal, discount, total.subtract(value), products, points, value);
+        }
+    }
     public record Film(Long id, String title, String posterUrl, Integer durationMinutes, String ageRating) {}
     public record CinemaInfo(Long id, String cinemaName) {}
     public record TicketSeat(Long seatId, String label) {}
@@ -65,7 +79,14 @@ public final class BookingDtos {
                                 BigDecimal ticketSubtotal, BigDecimal comboSubtotal, BigDecimal discount, BigDecimal total,
                                 OffsetDateTime createdAt, OffsetDateTime expiresAt, OffsetDateTime serverTime,
                                 UUID demoPaymentToken, String demoPaymentOrigin, List<String> ticketCodes,
-                                List<AdmissionTicket> admissionTickets) {}
+                                List<AdmissionTicket> admissionTickets, int pointsUsed, BigDecimal pointsDiscount,
+                                RefundInfo refund) {}
+    /** Self-cancellation terms for a paid order and, once refunded, what was given back. */
+    public record RefundInfo(boolean allowed, int percent, BigDecimal amount, BigDecimal fee,
+                             OffsetDateTime fullRefundUntil, OffsetDateTime deadline, String blockedReason,
+                             RefundRecord refunded) {}
+    public record RefundRecord(String kind, int percent, BigDecimal amount, BigDecimal fee, String paymentMethod,
+                               String reason, OffsetDateTime createdAt) {}
     public record OrderPage(List<CustomerOrder> items, int page, int totalPages, long totalItems) {}
 
     public record DemoPaymentView(String orderCode, BigDecimal amount, PaymentStatus status) {}

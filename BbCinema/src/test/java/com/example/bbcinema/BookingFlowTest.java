@@ -97,7 +97,7 @@ class BookingFlowTest {
             Order o = inv.getArgument(0); o.setId((long) storedOrders.size() + 1); storedOrders.add(o); return o;
         });
         service = new BookingService(sessions, showtimes, auditoriums, seats, holds, tickets, prices, users, orders, clock, mock(PaymentRepository.class),
-                mock(com.example.bbcinema.service.CustomerCart.class), mock(com.example.bbcinema.service.CustomerMessages.class));
+                mock(com.example.bbcinema.service.CustomerCart.class), mock(com.example.bbcinema.service.CustomerMessages.class), mock(com.example.bbcinema.service.LoyaltyService.class));
     }
 
     @Test

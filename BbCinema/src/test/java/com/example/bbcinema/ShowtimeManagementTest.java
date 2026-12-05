@@ -297,11 +297,15 @@ class ShowtimeManagementTest {
     }
 
     @Test
-    void editOnlyScheduledAndProtectExistingTicketsAndActiveHolds() throws Exception {
-        mvc.perform(put("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType("application/json").content(mapper.writeValueAsString(body())))
-                .andExpect(status().isConflict());
-        showtime.setStatus(ShowtimeStatus.SCHEDULED); when(tickets.existsByShowtimeId(30L)).thenReturn(true);
+    void editOnlyScheduledOrOpenAndProtectExistingTicketsAndActiveHolds() throws Exception {
+        // Suất đã hủy/đã chiếu xong không sửa được; suất lên lịch/mở bán bị chặn khi đã có vé hoặc ghế đang giữ.
+        for (ShowtimeStatus closed : List.of(ShowtimeStatus.CANCELLED, ShowtimeStatus.COMPLETED)) {
+            showtime.setStatus(closed);
+            mvc.perform(put("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")).with(csrf())
+                    .contentType("application/json").content(mapper.writeValueAsString(body())))
+                    .andExpect(status().isConflict());
+        }
+        showtime.setStatus(ShowtimeStatus.OPEN_FOR_SALE); when(tickets.existsByShowtimeId(30L)).thenReturn(true);
         mvc.perform(put("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(mapper.writeValueAsString(body())))
                 .andExpect(status().isConflict());
@@ -311,6 +315,15 @@ class ShowtimeManagementTest {
                 .contentType("application/json").content(mapper.writeValueAsString(body())))
                 .andExpect(status().isConflict());
         verify(showtimes, never()).save(any());
+    }
+
+    @Test
+    void openShowtimeWithoutTicketsOrHoldsCanStillBeEdited() throws Exception {
+        assertEquals(ShowtimeStatus.OPEN_FOR_SALE, showtime.getStatus());
+        mvc.perform(put("/api/admin/showtimes/30").with(user("admin").roles("ADMIN")).with(csrf())
+                .contentType("application/json").content(mapper.writeValueAsString(body())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN_FOR_SALE"));
+        assertEquals(LocalDateTime.of(2030, 1, 2, 19, 0), showtime.getEndTime());
     }
 
     @Test

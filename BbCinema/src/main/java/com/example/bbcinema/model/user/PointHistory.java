@@ -7,7 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "point_histories")
+@Table(name = "point_histories", uniqueConstraints =
+        @UniqueConstraint(name = "uk_point_histories_order_reason", columnNames = {"order_id", "reason"}))
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class PointHistory {
     @Id

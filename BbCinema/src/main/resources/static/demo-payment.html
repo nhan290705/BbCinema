@@ -7,26 +7,27 @@
   <title>Thanh toán mô phỏng · BB Cinema</title>
   <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
   <style>
+    /* Màu teal thương hiệu BB Cinema, khớp giao diện đặt vé. */
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 22px;
-      background: radial-gradient(ellipse at top, #573552, #181322 70%); color: #fff2eb; font: 16px/1.55 system-ui, sans-serif; }
-    main { width: min(100%, 420px); padding: 28px; border-radius: 22px; border: 1px solid #ffffff30; background: #251a2d; }
+      background: radial-gradient(ellipse at top, #0f5a54, #082b28 70%); color: #effaf7; font: 16px/1.55 system-ui, sans-serif; }
+    main { width: min(100%, 420px); padding: 28px; border-radius: 22px; border: 1px solid #ffffff30; background: #0d3a36; }
     h1 { font-size: 1.55rem; margin: 0 0 12px; }
     main > .brand-logo { margin-bottom: 16px; }
-    dd { color: #ffc59d; }
+    dd { color: #8ff3ec; }
     dl { display: grid; gap: 12px; margin-block: 22px; }
-    dt { color: #dfcbe2; }
+    dt { color: #cfe9e4; }
     dd { margin: 0; overflow-wrap: anywhere; }
     #payment-amount { font-size: 2.2rem; font-weight: 750; }
-    button { width: 100%; padding: 13px; border: 0; border-radius: 9px; background: #ffc59d; color: #24142b; font: inherit; font-weight: 700; }
+    button { width: 100%; padding: 13px; border: 0; border-radius: 9px; background: #0ABAB5; color: #062421; font: inherit; font-weight: 700; }
     button:disabled { opacity: .6; }
     button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
   </style>
   <script src="/demo-payment.js" defer></script>
   <link rel="stylesheet" href="/brand.css">
 </head>
-<body>
+<body class="payment-page">
   <main>
     <span class="brand-logo"><img src="/images/bb-cinema-logo.png" alt="BB Cinema" width="2000" height="2000"></span>
     <h1>Thanh toán mô phỏng · Không trừ tiền</h1>

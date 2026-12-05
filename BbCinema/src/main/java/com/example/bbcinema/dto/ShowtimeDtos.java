@@ -21,7 +21,14 @@ public final class ShowtimeDtos {
             @NotNull @Positive Long auditoriumId,
             @NotNull LocalDateTime startTime,
             @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal basePrice,
-            @NotEmpty @Size(max = 100) List<@NotNull @Valid PriceInput> prices) {}
+            @NotEmpty @Size(max = 100) List<@NotNull @Valid PriceInput> prices,
+            @Pattern(regexp = "(?i)\\s*(2D|3D)\\s*", message = "Định dạng phim chỉ nhận 2D hoặc 3D") String format) {
+        /** Giữ chữ ký cũ (không có định dạng) cho mã đang gọi: suất chiếu mặc định là 2D. */
+        public ShowtimeRequest(Long movieId, Long cinemaId, Long auditoriumId, LocalDateTime startTime,
+                               BigDecimal basePrice, List<PriceInput> prices) {
+            this(movieId, cinemaId, auditoriumId, startTime, basePrice, prices, null);
+        }
+    }
 
     public record StatusRequest(@NotNull ShowtimeStatus status) {}
     public record PriceResponse(Integer seatTypeId, String seatTypeName, Integer seatSpan, BigDecimal price) {}
@@ -30,7 +37,7 @@ public final class ShowtimeDtos {
                                     Integer durationMinutes, String ageRating, Long cinemaId, String cinemaName,
                                     Long auditoriumId, String auditoriumName, LocalDateTime startTime,
                                     LocalDateTime endTime, BigDecimal basePrice, ShowtimeStatus status,
-                                    List<PriceResponse> prices) {}
+                                    List<PriceResponse> prices, String format) {}
 
 
     public record ShowtimePage(List<ShowtimeResponse> items, long totalElements, int totalPages, int page, int size) {}

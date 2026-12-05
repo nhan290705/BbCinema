@@ -1,3 +1,5 @@
+/** Tên loại ghế tiếng Việt; mã trong dữ liệu (STANDARD/VIP/COUPLE) giữ nguyên. */
+export const seatTypeLabel = (name) => ({ STANDARD: 'Ghế thường', VIP: 'Ghế VIP', COUPLE: 'Ghế đôi' })[name] || name
 export const money = (amount = 0) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount)
 export const dateKey = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 export const vietnamDate = (value, options = {}) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', ...options }).format(parseTime(value))

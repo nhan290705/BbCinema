@@ -207,9 +207,9 @@
     if (state.saving) return;
     state.editEpoch++; state.editId = null; state.loadingMovie = false; $("movie-form").reset();
     clearMediaPreview();
-    $("movie-review-cinema-field").hidden = false;
-    $("movie-review-cinema").value = new URLSearchParams(location.search).get("cinema") || "";
-    $("editor-title").textContent = "Thêm phim mới"; $("save-movie").textContent = "Gửi quản lý duyệt";
+    const proposal = new URLSearchParams(location.search).has("proposal");
+    $("editor-title").textContent = proposal ? "Duyệt đề xuất: thêm phim mới" : "Thêm phim mới";
+    $("save-movie").textContent = proposal ? "Duyệt và thêm phim" : "Thêm phim";
     $("movie-form").closest(".editor-card").classList.remove("editing");
     $("movie-form").closest(".editor-card").setAttribute("aria-busy", "false");
   }
@@ -223,7 +223,6 @@
       const movie = await api(`/api/admin/movies/${id}`);
       if (epoch !== state.editEpoch) return;
       state.editId = movie.id;
-      $("movie-review-cinema-field").hidden = true;
       const form = $("movie-form");
       for (const key of ["title", "description", "durationMinutes", "ageRating", "castList", "director", "posterUrl", "trailerUrl", "releaseDate", "status"]) form.elements[key].value = movie[key] ?? "";
       clearMediaPreview();
@@ -253,11 +252,6 @@
   async function openManagement(user) {
     setUser(user);
     if (user.role !== "ADMIN") { notify("Tài khoản này không có quyền quản lý phim.", true); return; }
-    const cinemas = await api("/api/cinemas");
-    const select = $("movie-review-cinema");
-    for (const cinema of cinemas.filter((item) => item.status === "ACTIVE")) {
-      select.add(new Option(cinema.cinemaName, cinema.id));
-    }
     resetMovie(); resetGenre();
     await loadGenres();
     if (state.user?.role === "ADMIN") await loadMovies(0);
@@ -314,14 +308,8 @@
     }
     const id = state.editId;
     const approvalParams = new URLSearchParams(location.search);
-    let query = "";
-    if (!id) {
-      const cinemaId = $("movie-review-cinema").value;
-      if (!cinemaId) throw new Error("Chọn rạp quản lý duyệt phim.");
-      const params = new URLSearchParams({ cinemaId });
-      if (approvalParams.has("proposal")) params.set("proposalId", approvalParams.get("proposal"));
-      query = `?${params}`;
-    }
+    const query = !id && approvalParams.has("proposal")
+      ? `?${new URLSearchParams({ proposalId: approvalParams.get("proposal") })}` : "";
     const editEpoch = state.editEpoch; const authEpoch = state.authEpoch;
     setMovieSaving(true);
     try {
@@ -331,7 +319,8 @@
         if (approvalParams.has("proposal")) { location.assign("/admin-catalog-approvals.html"); return; }
         setMovieSaving(false);
         resetMovie();
-        notify(`Đã gửi phim cho quản lý duyệt · yêu cầu #${saved.id}.`);
+        await loadMovies(0);
+        notify(`Đã thêm phim mới #${saved.targetId}.`);
         return;
       }
       if (editEpoch === state.editEpoch) {

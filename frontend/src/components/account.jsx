@@ -16,9 +16,45 @@ function isExpired(order) {
 function OrderBadge({ order }) {
   const confirmed = order.mode === 'demo' || order.status === 'PAID'
   const expired = isExpired(order)
-  return <span className={`order-badge ${confirmed ? 'order-demo' : expired ? 'order-expired' : 'order-pending'}`}>
-    {confirmed ? 'Vé mô phỏng' : expired ? 'Đã hết hạn' : 'Chờ thanh toán'}
+  const refunded = order.status === 'REFUNDED'
+  return <span className={`order-badge ${confirmed ? 'order-demo' : expired || refunded ? 'order-expired' : 'order-pending'}`}>
+    {confirmed ? 'Vé mô phỏng' : refunded ? 'Đã hủy · hoàn tiền' : expired ? 'Đã hết hạn' : 'Chờ thanh toán'}
   </span>
+}
+
+const when = (iso) => iso ? vietnamDate(iso, { hour: '2-digit', minute: '2-digit' }) : ''
+const refundKinds = { CUSTOMER_CANCEL: 'Bạn đã hủy vé', SHOWTIME_CANCELLED: 'Rạp hủy suất chiếu', MANAGER: 'Rạp hoàn tiền' }
+
+/** Self-cancellation terms of a paid order, or what was given back once it was refunded. */
+function RefundPanel({ order, busy, onCancel }) {
+  const refund = order.refund
+  if (!refund) return null
+  if (order.status === 'REFUNDED') {
+    const done = refund.refunded
+    return <section className="refund-panel refund-done" aria-label="Hoàn tiền">
+      <h2><Icon name="check" size={20}/>Đã hoàn {done ? money(done.amount) : 'tiền'}{done && ` (${done.percent}%)`}</h2>
+      {done && <dl>
+        <div><dt>Lý do</dt><dd>{refundKinds[done.kind] || done.kind}{done.kind === 'MANAGER' && done.reason ? ` · ${done.reason}` : ''}</dd></div>
+        <div><dt>Thời điểm</dt><dd>{when(done.createdAt)}</dd></div>
+        {Number(done.fee) > 0 && <div><dt>Phí hủy</dt><dd>{money(done.fee)}</dd></div>}
+        <div><dt>Nhận lại</dt><dd>{done.paymentMethod === 'CASH_AT_COUNTER' ? 'Tiền mặt tại quầy vé' : 'Về phương thức thanh toán ban đầu'}</dd></div>
+      </dl>}
+      <p>Vé đã hủy và không còn giá trị vào rạp. Điểm đã dùng cho đơn được trả lại; điểm tích từ đơn bị thu hồi.</p>
+    </section>
+  }
+  if (order.status !== 'PAID') return null
+  return <section className="refund-panel" aria-label="Hủy vé">
+    <h2>Hủy vé & hoàn tiền</h2>
+    <ul>
+      <li>Trước {when(refund.fullRefundUntil)}: hoàn 100%.</li>
+      <li>Đến {when(refund.deadline)}: hoàn 70%.</li>
+      <li>Sau đó không hủy online được. Vé đã soát hoặc bắp nước đã nhận cũng không hủy được.</li>
+    </ul>
+    {refund.allowed
+      ? <><p>Nếu hủy bây giờ, bạn nhận lại <strong>{money(refund.amount)}</strong> ({refund.percent}%){Number(refund.fee) > 0 && <>, phí hủy {money(refund.fee)}</>}.</p>
+        <Button variant="danger" busy={busy} onClick={onCancel}>Hủy vé và hoàn tiền</Button></>
+      : <p className="refund-blocked">{refund.blockedReason}</p>}
+  </section>
 }
 
 function DemoQr({ order }) {
@@ -75,7 +111,7 @@ export function Tickets() {
   if (live && user?.role !== 'CUSTOMER') return <LoginRequired path="/tickets"/>
   const current = result?.page === page && result?.tab === tab ? result : null
   const filtered = live ? (current?.data?.items || []) : orders.filter((order) => !tab || (tab === 'PAID' && order.mode === 'demo'))
-  return <div className="container page-content"><PageHeading eyebrow="LƯU GIỮ NHỮNG CUỘC HẸN" title="Vé & đơn đặt của tôi.">{live ? 'Xem lại đơn và vé trên mọi thiết bị.' : 'Vé trải nghiệm được lưu trên trình duyệt này.'}</PageHeading>{mode === 'demo' && <DemoNotice/>}<div className="pill-tabs tickets-tabs">{[['', 'Tất cả'], ['PENDING', 'Chờ thanh toán'], ['PAID', 'Đã thanh toán'], ['EXPIRED', 'Hết hạn']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setPage(0) }}>{label}</button>)}</div><div className="ticket-list">{filtered.map((order) => <article className="ticket-card" key={order.orderCode}><Image src={order.movie.posterUrl} alt=""/><div className="ticket-card-info"><OrderBadge order={order}/><h2>{order.movie.title}</h2><p><Icon name="pin" size={16}/>{order.cinema.cinemaName}</p><p><Icon name="calendar" size={16}/>{vietnamDate(order.showtime.startTime, { year: 'numeric' })} · {order.showtime.startTime.slice(11, 16)}</p><span className="ticket-card-seats">{order.showtime.auditoriumName} <span>·</span> Ghế {order.seats.map((seat) => seat.label).join(', ')}</span></div><div className="ticket-card-action"><span>{order.orderCode}</span><strong>{money(order.total)}</strong><a className="button button-secondary" href={`#/ticket/${order.orderCode}`}>Xem {order.mode === 'demo' || order.status === 'PAID' ? 'vé' : 'đơn'}</a></div></article>)}</div>{live && !current && <Loading/>}{current?.error && <p className="form-alert" role="alert">{current.error}</p>}{current?.data && <Pager page={page} total={current.data.totalPages} onPage={setPage}/>}
+  return <div className="container page-content"><PageHeading eyebrow="LƯU GIỮ NHỮNG CUỘC HẸN" title="Vé & đơn đặt của tôi.">{live ? 'Xem lại đơn và vé trên mọi thiết bị.' : 'Vé trải nghiệm được lưu trên trình duyệt này.'}</PageHeading>{mode === 'demo' && <DemoNotice/>}<div className="pill-tabs tickets-tabs">{[['', 'Tất cả'], ['PENDING', 'Chờ thanh toán'], ['PAID', 'Đã thanh toán'], ['REFUNDED', 'Đã hoàn tiền'], ['EXPIRED', 'Hết hạn']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setPage(0) }}>{label}</button>)}</div><div className="ticket-list">{filtered.map((order) => <article className="ticket-card" key={order.orderCode}><Image src={order.movie.posterUrl} alt=""/><div className="ticket-card-info"><OrderBadge order={order}/><h2>{order.movie.title}</h2><p><Icon name="pin" size={16}/>{order.cinema.cinemaName}</p><p><Icon name="calendar" size={16}/>{vietnamDate(order.showtime.startTime, { year: 'numeric' })} · {order.showtime.startTime.slice(11, 16)}</p><span className="ticket-card-seats">{order.showtime.auditoriumName} <span>·</span> Ghế {order.seats.map((seat) => seat.label).join(', ')}</span></div><div className="ticket-card-action"><span>{order.orderCode}</span><strong>{money(order.total)}</strong><a className="button button-secondary" href={`#/ticket/${order.orderCode}`}>Xem {order.mode === 'demo' || order.status === 'PAID' ? 'vé' : 'đơn'}</a></div></article>)}</div>{live && !current && <Loading/>}{current?.error && <p className="form-alert" role="alert">{current.error}</p>}{current?.data && <Pager page={page} total={current.data.totalPages} onPage={setPage}/>}
     {(!live || current?.data) && !filtered.length && <Empty icon="ticket" title="Chỗ này đang chờ một cuộc hẹn" action={<a href="#/movies" className="button button-primary"><Icon name="ticket"/>Khám phá phim đang chiếu</a>}>Khi bạn hoàn tất đặt vé, thông tin sẽ xuất hiện ở đây.</Empty>}</div>
 }
 
@@ -137,6 +173,17 @@ export function TicketDetail({ code }) {
       notify(update.status === 'PAID' ? 'Đơn đã thanh toán và vé đã được phát.' : 'Đã hủy đơn.')
     } catch (failure) { notify(failure.message, 'error') } finally { setBusy(false) }
   }
+  const cancelPaid = async () => {
+    const refund = order.refund
+    if (!await confirm({ title: 'Hủy vé này?', danger: true, label: 'Hủy vé',
+      text: `Bạn nhận lại ${money(refund.amount)} (${refund.percent}%)${Number(refund.fee) > 0 ? `, phí hủy ${money(refund.fee)}` : ''}. Ghế được mở bán lại và không thể khôi phục vé.` })) return
+    setBusy(true)
+    try {
+      const update = await api.cancelOrder(code)
+      setRemote({ ...update, mode: 'live', receivedAt: Date.now() })
+      notify(`Đã hủy vé. Hoàn ${money(update.refund?.refunded?.amount ?? refund.amount)}.`)
+    } catch (failure) { notify(failure.message, 'error') } finally { setBusy(false) }
+  }
   const resend = async () => {
     setBusy(true)
     try { await api.resendTicket(code); notify('Đã gửi lại vé đến email người nhận.') }
@@ -145,13 +192,14 @@ export function TicketDetail({ code }) {
   const productLines = live ? order.products : combos.filter((product) => order.quantities?.[product.id] > 0)
     .map((product) => ({ ...product, quantity: order.quantities[product.id] }))
   const demo = order.mode === 'demo' || order.status === 'PAID'
-  return <div className="container page-content ticket-detail-page"><div className={`order-success-icon ${demo ? '' : 'pending'}`}><Icon name={demo ? 'check' : 'clock'} size={34}/></div><div className="order-success-title"><span className="eyebrow">{demo ? 'CUỘC HẸN ĐÃ SẴN SÀNG' : 'ĐƠN ĐẶT ĐƯỢC GHI NHẬN'}</span><h1>{demo ? 'Thanh toán mô phỏng thành công!' : isExpired(order) ? 'Đơn đặt đã hết thời hạn.' : 'Đơn đang chờ thanh toán.'}</h1><p>{demo ? 'Bạn đã hoàn tất hành trình đặt vé trải nghiệm cùng BB Cinema.' : 'Đơn chưa được thanh toán và chưa có vé vào rạp.'}</p></div>{pending && <section className="container">
+  const refunded = order.status === 'REFUNDED'
+  return <div className="container page-content ticket-detail-page"><div className={`order-success-icon ${demo ? '' : 'pending'}`}><Icon name={demo ? 'check' : 'clock'} size={34}/></div><div className="order-success-title"><span className="eyebrow">{demo ? 'CUỘC HẸN ĐÃ SẴN SÀNG' : 'ĐƠN ĐẶT ĐƯỢC GHI NHẬN'}</span><h1>{demo ? 'Thanh toán mô phỏng thành công!' : refunded ? 'Vé đã được hủy và hoàn tiền.' : isExpired(order) ? 'Đơn đặt đã hết thời hạn.' : 'Đơn đang chờ thanh toán.'}</h1><p>{demo ? 'Bạn đã hoàn tất hành trình đặt vé trải nghiệm cùng BB Cinema.' : refunded ? 'Ghế của đơn này đã được mở bán lại.' : 'Đơn chưa được thanh toán và chưa có vé vào rạp.'}</p></div>{live && <RefundPanel order={order} busy={busy} onCancel={cancelPaid}/>}{pending && <section className="container">
       <p role="status">Thời gian thanh toán còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</p>
       <Button variant="danger" onClick={cancel} busy={busy}>Hủy đơn đang chờ</Button>
     </section>}
     {pending && remaining > 0 && order.demoPaymentToken && <DemoQr order={order}/>}
     {pollError && pending && <p className="form-alert" role="status">{pollError}</p>}
-    <div className="e-ticket"><div className="e-ticket-main"><div className="e-ticket-top"><CinemaLogo ticket/><OrderBadge order={order}/></div><div className="e-ticket-film"><Image src={order.movie.posterUrl} alt=""/><div><AgeBadge age={order.movie.ageRating}/><h2>{order.movie.title}</h2><p>2D DIGITAL · {order.movie.durationMinutes} PHÚT</p></div></div><dl className="e-ticket-details"><div><dt>RẠP CHIẾU</dt><dd>{order.cinema.cinemaName}</dd></div><div><dt>PHÒNG CHIẾU</dt><dd>{order.showtime.auditoriumName}</dd></div><div><dt>NGÀY CHIẾU</dt><dd>{vietnamDate(order.showtime.startTime, { year: 'numeric' })}</dd></div><div><dt>GIỜ CHIẾU</dt><dd>{order.showtime.startTime.slice(11, 16)}</dd></div><div><dt>GHẾ NGỒI</dt><dd className="e-ticket-seat">{order.seats.map((seat) => seat.label).join(', ')}</dd></div><div><dt>NGƯỜI NHẬN</dt><dd>{order.contact.fullName}</dd></div></dl>{productLines?.length > 0 && <div className="e-ticket-combos"><Icon name="popcorn" size={18}/><span>{productLines.map((product) => `${product.quantity} × ${product.name}`).join(' · ')}</span></div>}<div className="e-ticket-total"><span>Tổng {demo ? 'thanh toán mô phỏng' : 'giá trị đơn'}</span><strong>{money(order.total)}</strong></div></div><div className="e-ticket-stub"><span className="eyebrow">{demo ? 'VÉ ĐIỆN TỬ MẪU' : 'THÔNG TIN ĐƠN ĐẶT'}</span>{demo ? <AdmissionQr code={order.orderCode} demo/> : <><Icon name="clock" size={66}/><span className="order-code">{order.orderCode}</span></>}<p>{demo ? 'Vé trải nghiệm không có giá trị vào rạp.' : isExpired(order) ? 'Thời gian giữ ghế đã kết thúc.' : `Giữ ghế đến ${order.expiresAt ? vietnamDate(order.expiresAt, { hour: '2-digit', minute: '2-digit' }) : 'hết thời hạn phiên'}.`}</p></div></div><div className="ticket-actions">{live && order.status === 'PAID' && <Button icon="ticket" onClick={resend} busy={busy} variant="secondary">Gửi lại vé qua email</Button>}{live && order.status === 'PAID' && <a className="button button-secondary" href={`/api/customer/orders/${encodeURIComponent(order.orderCode)}/ticket.png`} download><Icon name="download"/>Tải ảnh vé</a>}<Button icon="ticket" variant="secondary" onClick={() => window.print()}>In {demo ? 'vé mẫu' : 'đơn'}</Button><a href="#/movies" className="button button-primary">Khám phá phim khác</a></div><div className="ticket-note"><Icon name="info"/><p>{demo ? 'Vé mô phỏng không có giá trị vào rạp. Không có giao dịch tiền thật.' : 'Ghế được giữ đến hạn của đơn. Xác nhận trên điện thoại để phát vé mô phỏng.'}</p></div><a href="#/tickets" className="text-link">Xem tất cả vé & đơn đặt</a></div>
+    <div className="e-ticket"><div className="e-ticket-main"><div className="e-ticket-top"><CinemaLogo ticket/><OrderBadge order={order}/></div><div className="e-ticket-film"><Image src={order.movie.posterUrl} alt=""/><div><AgeBadge age={order.movie.ageRating}/><h2>{order.movie.title}</h2><p>{order.showtime?.format || '2D'} DIGITAL · {order.movie.durationMinutes} PHÚT</p></div></div><dl className="e-ticket-details"><div><dt>RẠP CHIẾU</dt><dd>{order.cinema.cinemaName}</dd></div><div><dt>PHÒNG CHIẾU</dt><dd>{order.showtime.auditoriumName}</dd></div><div><dt>NGÀY CHIẾU</dt><dd>{vietnamDate(order.showtime.startTime, { year: 'numeric' })}</dd></div><div><dt>GIỜ CHIẾU</dt><dd>{order.showtime.startTime.slice(11, 16)}</dd></div><div><dt>GHẾ NGỒI</dt><dd className="e-ticket-seat">{order.seats.map((seat) => seat.label).join(', ')}</dd></div><div><dt>NGƯỜI NHẬN</dt><dd>{order.contact.fullName}</dd></div></dl>{productLines?.length > 0 && <div className="e-ticket-combos"><Icon name="popcorn" size={18}/><span>{productLines.map((product) => `${product.quantity} × ${product.name}`).join(' · ')}</span></div>}<div className="e-ticket-total"><span>Tổng {demo ? 'thanh toán mô phỏng' : 'giá trị đơn'}</span><strong>{money(order.total)}</strong></div></div><div className="e-ticket-stub"><span className="eyebrow">{demo ? 'VÉ ĐIỆN TỬ MẪU' : 'THÔNG TIN ĐƠN ĐẶT'}</span>{demo ? <AdmissionQr code={order.orderCode} demo/> : <><Icon name="clock" size={66}/><span className="order-code">{order.orderCode}</span></>}<p>{demo ? 'Vé trải nghiệm không có giá trị vào rạp.' : refunded ? 'Vé đã hủy, không còn giá trị vào rạp.' : isExpired(order) ? 'Thời gian giữ ghế đã kết thúc.' : `Giữ ghế đến ${order.expiresAt ? vietnamDate(order.expiresAt, { hour: '2-digit', minute: '2-digit' }) : 'hết thời hạn phiên'}.`}</p></div></div><div className="ticket-actions">{live && order.status === 'PAID' && <Button icon="ticket" onClick={resend} busy={busy} variant="secondary">Gửi lại vé qua email</Button>}{live && order.status === 'PAID' && <a className="button button-secondary" href={`/api/customer/orders/${encodeURIComponent(order.orderCode)}/ticket.png`} download><Icon name="download"/>Tải ảnh vé</a>}<Button icon="ticket" variant="secondary" onClick={() => window.print()}>In {demo ? 'vé mẫu' : 'đơn'}</Button><a href="#/movies" className="button button-primary">Khám phá phim khác</a></div><div className="ticket-note"><Icon name="info"/><p>{demo ? 'Vé mô phỏng không có giá trị vào rạp. Không có giao dịch tiền thật.' : 'Ghế được giữ đến hạn của đơn. Xác nhận trên điện thoại để phát vé mô phỏng.'}</p></div><a href="#/tickets" className="text-link">Xem tất cả vé & đơn đặt</a></div>
 }
 
 export function Auth({ register = false }) {
@@ -192,8 +240,10 @@ export function Auth({ register = false }) {
           return
         }
         setForm({ ...form, password: '', confirmPassword: '' })
-        await setConnection('live')
+        // Rời trang đăng nhập TRƯỚC khi nạp lại phiên: nếu không, App thấy "đã đăng nhập mà vẫn ở /login" và đưa về trang chủ,
+        // làm mất trang khách đang xem dở (ví dụ phim vừa chọn suất).
         go(typeof destination === 'string' && /^\/(?:movie\/[^/?#]+|showtimes|cinemas|tickets|account|notifications|ticket\/[^/?#]+)?$/.test(destination) ? destination : '/')
+        await setConnection('live')
         notify('Chào mừng bạn trở lại BB Cinema!')
       }
     } catch (error) {

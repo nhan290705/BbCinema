@@ -66,7 +66,7 @@ public class DemoDataService {
         createAdminIfMissing(added);
         SeatType standard = seatType("STANDARD", 1, BigDecimal.ZERO);
         SeatType vip = seatType("VIP", 1, new BigDecimal("20000"));
-        SeatType couple = seatType("COUPLE", 2, new BigDecimal("75000"));
+        SeatType couple = seatType("COUPLE", 2, new BigDecimal("20000"));
         List<Genre> catalog = List.of(genre("Hành động", added), genre("Phiêu lưu", added),
                 genre("Tâm lý", added), genre("Gia đình", added), genre("Khoa học viễn tưởng", added));
         LocalDate today = LocalDate.now(clock);
@@ -128,6 +128,86 @@ public class DemoDataService {
         promo.setEndDate(today.plusYears(1).atStartOfDay());
         promo.setApprovalStatus(com.example.bbcinema.enums.ApprovalStatus.APPROVED);
         em.persist(promo);
+    }
+
+    /** Creates the sample admin account only, for installs that seed the real catalog instead of the demo one. */
+    @Transactional
+    public boolean ensureAdminAccount() {
+        Counts added = new Counts();
+        createAdminIfMissing(added);
+        return added.adminAccounts > 0;
+    }
+
+    /** Password of every demo account below and of the default admin; listed in README.md. */
+    public static final String DEMO_PASSWORD = "12345678";
+    public record DemoAccount(String email, String phone, String fullName, String role, String position) {}
+    public static final List<DemoAccount> DEMO_ACCOUNTS = List.of(
+            new DemoAccount("khachhang@bbcinema.vn", "0900000001", "Nguyễn Minh Khách", "Customer", null),
+            new DemoAccount("nhanvien@bbcinema.vn", "0900000002", "Trần Thu Nhân", "Staff", "Nhân viên quầy vé"),
+            new DemoAccount("quanly@bbcinema.vn", "0900000003", "Lê Hoàng Quản", "Manager", "Quản lý rạp"));
+
+    /**
+     * One account per role besides the admin, so every screen can be demonstrated after a fresh start. Staff and
+     * manager work at the first active cinema, and the staff member gets a shift 08:00–23:30 for the next 7 days
+     * (counter sales need a confirmed shift). Existing accounts and shifts are never changed.
+     */
+    @Transactional
+    public int ensureDemoAccounts() {
+        Cinema cinema = em.createQuery("from Cinema c where c.status = :status order by c.id", Cinema.class)
+                .setParameter("status", CinemaStatus.ACTIVE).setMaxResults(1).getResultList().stream().findFirst().orElse(null);
+        int created = 0;
+        for (DemoAccount demo : DEMO_ACCOUNTS) {
+            boolean worksAtCinema = !demo.role().equals("Customer");
+            if (users.existsByEmailIgnoreCase(demo.email())) continue;
+            String phone = freePhone(demo.phone());
+            if (phone == null || (worksAtCinema && cinema == null)) {
+                log.warn("Demo account {} was not created: no free sample phone number or no active cinema.", demo.email());
+                continue;
+            }
+            Role role = roles.findByRoleNameIgnoreCase(demo.role()).orElseGet(() -> {
+                Role value = new Role(); value.setRoleName(demo.role()); return roles.save(value);
+            });
+            User account = new User();
+            account.setFullName(demo.fullName()); account.setEmail(demo.email()); account.setPhone(phone);
+            account.setPasswordHash(encoder.encode(DEMO_PASSWORD)); account.setRole(role);
+            account.setStatus(UserStatus.ACTIVE); account.setCurrentPoints(0);
+            if (worksAtCinema) { account.setAssignedCinema(cinema); account.setWorkPosition(demo.position()); }
+            users.save(account);
+            created++;
+        }
+        scheduleDemoShifts();
+        if (created > 0) log.info("Created {} demo accounts (password {}).", created, DEMO_PASSWORD);
+        return created;
+    }
+
+    /** The preferred sample number, or the first free one of 0900000100–0900000199 (phone numbers are unique). */
+    private String freePhone(String preferred) {
+        if (!users.existsByPhone(preferred)) return preferred;
+        for (int i = 100; i < 200; i++) {
+            String candidate = String.format(Locale.ROOT, "0900000%03d", i);
+            if (!users.existsByPhone(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private void scheduleDemoShifts() {
+        User staff = users.findByEmailIgnoreCase(DEMO_ACCOUNTS.get(1).email()).orElse(null);
+        User manager = users.findByEmailIgnoreCase(DEMO_ACCOUNTS.get(2).email()).orElse(null);
+        if (staff == null || manager == null || staff.getAssignedCinema() == null || manager.getAssignedCinema() == null
+                || !staff.getAssignedCinema().getId().equals(manager.getAssignedCinema().getId())) return;
+        LocalDate today = LocalDate.now(clock);
+        for (int day = 0; day < 7; day++) {
+            LocalDateTime start = today.plusDays(day).atTime(8, 0), end = today.plusDays(day).atTime(23, 30);
+            long overlap = em.createQuery("""
+                    select count(s) from StaffShift s where s.staff.id = :staff and s.shiftStart < :end and s.shiftEnd > :start
+                    """, Long.class).setParameter("staff", staff.getId()).setParameter("start", start)
+                    .setParameter("end", end).getSingleResult();
+            if (overlap > 0) continue;
+            var shift = new com.example.bbcinema.model.management.StaffShift();
+            shift.setStaff(staff); shift.setCinema(staff.getAssignedCinema()); shift.setAssignedByManager(manager);
+            shift.setShiftStart(start); shift.setShiftEnd(end); shift.setStatus(ShiftStatus.SCHEDULED);
+            em.persist(shift);
+        }
     }
 
     private void createAdminIfMissing(Counts added) {

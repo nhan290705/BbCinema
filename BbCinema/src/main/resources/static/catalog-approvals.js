@@ -7,7 +7,9 @@
   const feedback = document.getElementById("catalog-feedback");
   const filter = document.getElementById("catalog-status");
   const titles = { MOVIE: "Phim mới", SHOWTIME: "Suất chiếu mới", ROOM: "Phòng chiếu mới", ROOM_COPY: "Bản sao phòng chiếu" };
-  const statuses = { DRAFT: "Chờ Admin chuẩn bị", PENDING_APPROVAL: "Chờ quản lý rạp duyệt", APPROVED: "Đã duyệt", REJECTED: "Từ chối" };
+  const statuses = { PENDING_APPROVAL: "Chờ Admin duyệt", APPROVED: "Đã duyệt · đã áp dụng", REJECTED: "Từ chối" };
+  // DRAFT is how proposals were filed before Admin became the only approver; it still waits for the Admin.
+  const stateOf = row => row.status === "DRAFT" ? "PENDING_APPROVAL" : row.status;
   const fields = {
     title: "Tên phim", description: "Mô tả", durationMinutes: "Thời lượng (phút)", ageRating: "Độ tuổi",
     director: "Đạo diễn", castList: "Diễn viên", releaseDate: "Ngày phát hành", genreIds: "Mã thể loại",
@@ -60,33 +62,29 @@
 
   function prepareLink(row) {
     const href = { MOVIE: "/movie-management.html", ROOM: "/cinema-management.html", SHOWTIME: "/showtime-management.html" }[row.kind];
-    const link = node("a", "Chuẩn bị nội dung", "catalog-button");
-    const query = new URLSearchParams({ proposal: row.id, cinema: row.cinemaId });
+    const link = node("a", "Hoàn thiện và duyệt", "catalog-button");
+    const query = new URLSearchParams({ proposal: row.id });
+    if (row.cinemaId) query.set("cinema", row.cinemaId);
     link.href = `${href}?${query}${row.kind === "ROOM" ? "#auditoriums" : ""}`;
     return link;
   }
 
   function reviewForm(row) {
     const form = node("form", undefined, "catalog-review");
-    const label = node("label", "Ghi chú xử lý");
+    const label = node("label", "Lý do từ chối");
     const input = node("textarea");
     input.name = "note"; input.required = true; input.maxLength = 1000; input.rows = 2;
     label.append(input); form.append(label);
-    if (manager) {
-      const approve = node("button", "Duyệt và áp dụng", "catalog-button");
-      approve.type = "submit"; approve.value = "approve"; form.append(approve);
-    }
     const reject = node("button", "Từ chối", "catalog-button secondary");
     reject.type = "submit"; reject.value = "reject"; form.append(reject);
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      const approved = event.submitter?.value === "approve";
       const buttons = [...form.querySelectorAll("button")];
       buttons.forEach(button => { button.disabled = true; });
       try {
-        await request(`${endpoint}/${row.id}/${manager ? "review" : "reject"}`, { approved, note: input.value.trim() });
+        await request(`${endpoint}/${row.id}/reject`, { note: input.value.trim() });
         await load();
-        announce(approved ? "Đã duyệt và áp dụng nội dung." : "Đã từ chối yêu cầu.");
+        announce("Đã từ chối đề xuất.");
       } catch (error) { announce(error.message, true); }
       finally { buttons.forEach(button => { button.disabled = false; }); }
     });
@@ -95,23 +93,21 @@
 
   function render() {
     items.replaceChildren();
-    const visible = rows.filter(row => !filter.value || row.status === filter.value);
+    const visible = rows.filter(row => !filter.value || stateOf(row) === filter.value);
     if (!visible.length) items.append(node("p", "Chưa có yêu cầu trong mục này."));
     for (const row of visible) {
       const card = node("article", undefined, "catalog-card");
       const heading = row.details?.title || row.details?.name || titles[row.kind];
       card.append(node("h2", `${heading} · #${row.id}`),
-        node("p", `${titles[row.kind]} · ${row.cinema} · ${statuses[row.status] || row.status}`, "catalog-meta"),
-        node("p", `Người gửi ${row.requestedBy}${row.preparedBy ? ` · Admin chuẩn bị ${row.preparedBy}` : ""}`, "catalog-meta"));
+        node("p", `${titles[row.kind]} · ${row.cinema} · ${statuses[stateOf(row)] || row.status}`, "catalog-meta"),
+        node("p", row.proposal ? `Quản lý đề xuất: ${row.requestedBy}` : `Admin tạo trực tiếp: ${row.requestedBy}`, "catalog-meta"));
       if (row.proposal) card.append(node("p", row.proposal, "catalog-proposal-text"));
       if (row.details) card.append(detailsOf(row.details));
-      if (row.kind === "SHOWTIME" && row.status === "PENDING_APPROVAL") {
-        card.append(node("p", "Suất chiếu sẽ mở bán ngay sau khi được duyệt."));
-      }
+      const waiting = stateOf(row) === "PENDING_APPROVAL";
+      if (row.kind === "SHOWTIME" && waiting) card.append(node("p", "Suất chiếu mở bán ngay khi Admin duyệt."));
       if (row.targetId) card.append(node("p", `Mã bản ghi đã tạo #${row.targetId}`));
       if (row.reviewNote) card.append(node("p", `${row.reviewedBy} · ${row.reviewNote}`, "catalog-proposal-text"));
-      if (!manager && row.status === "DRAFT") card.append(prepareLink(row), reviewForm(row));
-      if (manager && row.status === "PENDING_APPROVAL") card.append(reviewForm(row));
+      if (!manager && waiting) card.append(prepareLink(row), reviewForm(row));
       items.append(card);
     }
   }
@@ -160,9 +156,9 @@
       if (kind === "SHOWTIME") body.slot = { movieId: Number(movieId), auditoriumId: Number(auditoriumId), startTime };
       await request(endpoint, body);
       proposal.reset();
-      filter.value = "DRAFT";
+      filter.value = "PENDING_APPROVAL";
       await load();
-      announce("Đã gửi đề xuất cho Admin.");
+      announce("Đã gửi đề xuất. Nội dung chỉ được áp dụng khi Admin duyệt.");
     } catch (error) { announce(error.message, true); }
     finally { submit.disabled = false; }
   });

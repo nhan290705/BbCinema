@@ -142,6 +142,17 @@
     return null;
   }
 
+  // Khách bị yêu cầu đăng nhập giữa chừng (?next=/home#/movie/5) được đưa về đúng trang đó; chỉ nhận đường dẫn trong /home.
+  function customerReturn() {
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (!next) return null;
+    try {
+      const url = new URL(next, window.location.origin);
+      if (url.origin === window.location.origin && url.pathname === "/home" && !url.search && /^#\/[A-Za-z0-9/_-]*$/.test(url.hash)) return `/home${url.hash}`;
+    } catch (_) { /* Bỏ qua tham số không hợp lệ. */ }
+    return null;
+  }
+
   function handleError(error) {
     let first = null;
     if (error.fields && typeof error.fields === "object") {
@@ -207,7 +218,7 @@
         window.location.assign("/login?registered=1");
       } else {
         const destination = safeDestination(result?.redirectUrl);
-        if (destination) window.location.assign(destination === "/home" ? "/home?chooseCinema=1" : destination);
+        if (destination) window.location.assign(destination === "/home" ? customerReturn() || "/home?chooseCinema=1" : destination);
         else showMessage("Đăng nhập thành công. Giao diện cho vai trò này chưa được thiết lập.", "success");
       }
     } catch (error) { handleError(error); }
@@ -302,11 +313,23 @@
       }
     }
 
+    const demoBox = document.getElementById("demo-otp");
+    const demoText = document.getElementById("demo-otp-text");
+    let demoCode = "";
+    document.getElementById("demo-otp-fill").addEventListener("click", () => { if (demoCode) fillOtp(0, demoCode); });
+
     async function sendCode() {
-      await post("/api/auth/password-reset", { email });
+      const result = await post("/api/auth/password-reset", { email });
       resendAt = Date.now() + 60_000;
       forms.code.reset();
       show("code");
+      // Without SMTP the server runs in demo mode and returns the OTP so the flow can be demonstrated.
+      demoCode = result?.demoMode && /^[0-9]{6}$/.test(result.demoCode || "") ? result.demoCode : "";
+      demoBox.hidden = !result?.demoMode;
+      document.getElementById("demo-otp-fill").hidden = !demoCode;
+      demoText.textContent = demoCode
+        ? `Mã OTP của bạn: ${demoCode} (cũng được ghi ra console máy chủ, hiệu lực ${result.validMinutes || 10} phút).`
+        : "Không tạo mã mới: email chưa đăng ký, tài khoản bị khóa, hoặc bạn vừa yêu cầu trong 60 giây qua.";
     }
 
     document.getElementById("forgot-password").addEventListener("click", () => {

@@ -7,7 +7,7 @@
   const names = { NOW_SHOWING: "Đang chiếu", COMING_SOON: "Sắp chiếu", HIDDEN: "Ẩn", ENDED: "Đã kết thúc" };
   function make(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
   function dateTime(value) { const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(value || ""); return match ? `${match[4]} · ${match[3]}/${match[2]}` : "Đang cập nhật"; }
-  function posterUrl(value) { if (!value) return null; try { const local = /^\/demo\/posters\/[a-z0-9-]+\.svg$/.test(value) || /^\/uploads\/posters\/[a-f0-9]{32}\.(?:jpg|png)$/.test(value); const url = local ? new URL(value, location.origin) : new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch (_) { return null; } }
+  function posterUrl(value) { if (!value) return null; try { const local = /^\/(?:demo\/posters\/[a-z0-9-]+\.svg|catalog\/posters\/[a-z0-9-]+\.(?:svg|webp))$/.test(value) || /^\/uploads\/posters\/[a-f0-9]{32}\.(?:jpg|png)$/.test(value); const url = local ? new URL(value, location.origin) : new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch (_) { return null; } }
   function upcoming(rows) {
     $("upcoming-showtimes").replaceChildren();
     if (!rows.length) { const row = make("tr"); const cell = make("td", "admin-empty", "Chưa có suất đang mở bán. Tạo và mở bán một suất để bắt đầu."); cell.colSpan = 4; row.append(cell); $("upcoming-showtimes").append(row); return; }

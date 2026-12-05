@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -25,6 +25,8 @@ const result = spawnSync(process.execPath, [vite, 'build', '--base=/customer/', 
 if (result.error) throw result.error
 if (result.status !== 0) process.exit(result.status || 1)
 mkdirSync(destination, { recursive: true })
+// Xóa bản build cũ: tên file có mã băm thay đổi mỗi lần build nên nếu không xóa, static/customer/assets sẽ phình ra.
+rmSync(resolve(destination, 'assets'), { recursive: true, force: true })
 cpSync(output, destination, { recursive: true, filter: (source) => relative(output, source).split(sep)[0] !== 'images' })
 cpSync(frontendImages, images, { recursive: true })
 console.log('Đã build giao diện khách hàng cho Spring Boot: /home')

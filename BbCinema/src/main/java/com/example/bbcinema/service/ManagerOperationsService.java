@@ -81,7 +81,11 @@ public class ManagerOperationsService {
                             BigDecimal amount, BigDecimal products, BigDecimal discount, boolean simulated) {}
     public record Report(List<ReportRow> rows, long tickets, long capacity, long checkedIn, long occupancyPercent,
                          BigDecimal cash, BigDecimal otherRevenue, BigDecimal simulated, BigDecimal comboSubtotal,
-                         BigDecimal simulatedComboSubtotal) {}
+                         BigDecimal simulatedComboSubtotal, RefundSummary refunds) {}
+    /** Refunds made in the period: refunded orders leave the revenue rows; the fees kept are listed here. */
+    public record RefundSummary(long orders, BigDecimal refunded, BigDecimal retainedFees, List<RefundRow> rows) {}
+    public record RefundRow(String code, String kind, int percent, BigDecimal amount, BigDecimal fee, String method,
+                            String reason, String requestedBy, LocalDateTime createdAt) {}
     public record Entry(Long id, String actor, String action, String entity, Long entityId, LocalDateTime time, String detail) {}
     public record Proposal(Long id, Long showtimeId, String cinema, String film, String room,
                            String oldStart, String newStart, String reason, String submittedBy,
@@ -271,12 +275,11 @@ public class ManagerOperationsService {
         if (!scope.id().equals(request.cinemaId())) throw missing("Không thể tạo suất ngoài rạp được phân công");
         room(scope, request.auditoriumId(), false);
         List<PriceInput> prices = em.createQuery("""
-                select distinct s.seatType from Seat s where s.auditorium.id = :room and s.status <> :aisle order by s.seatType.id
+                select distinct t from Seat s join s.seatType t where s.auditorium.id = :room and s.status <> :aisle order by t.id
                 """, SeatType.class).setParameter("room", request.auditoriumId()).setParameter("aisle", SeatStatus.AISLE)
-                .getResultList().stream().map(type -> new PriceInput(type.getId(), request.basePrice().add(
-                        type.getDefaultSurcharge() == null ? BigDecimal.ZERO : type.getDefaultSurcharge()))).toList();
+                .getResultList().stream().map(type -> new PriceInput(type.getId(), TicketPricing.seatPrice(request.basePrice(), type))).toList();
         var managerRequest = new ShowtimeRequest(request.movieId(), scope.id(), request.auditoriumId(), request.startTime(),
-                request.basePrice(), prices);
+                request.basePrice(), prices, request.format());
         var created = showtimeManagement.createShowtime(managerRequest);
         audit(scope, "CREATE_SHOWTIME", "Showtime", created.id(), Map.of("movie", created.movieTitle(), "room", created.auditoriumName(),
                 "start", created.startTime().toString()));
@@ -856,7 +859,21 @@ public class ManagerOperationsService {
         long soldCount = sold.values().stream().mapToLong(Long::longValue).sum();
         long occupancy = roomSeats == 0 ? 0 : BigDecimal.valueOf(soldCount).movePointRight(2)
                 .divide(BigDecimal.valueOf(roomSeats), 0, RoundingMode.HALF_UP).longValue();
-        return new Report(rows, soldCount, roomSeats, used, occupancy, cash, other, sim, combo, simCombo);
+        return new Report(rows, soldCount, roomSeats, used, occupancy, cash, other, sim, combo, simCombo,
+                refundSummary(scope, from, to));
+    }
+
+    private RefundSummary refundSummary(Scope scope, LocalDate from, LocalDate to) {
+        var rows = em.createQuery("""
+                select r from Refund r join fetch r.order o left join fetch r.requestedBy
+                where o.cinema.id = :cinema and r.createdAt >= :from and r.createdAt < :to order by r.createdAt desc, r.id desc
+                """, com.example.bbcinema.model.booking.Refund.class).setParameter("cinema", scope.id())
+                .setParameter("from", from.atStartOfDay()).setParameter("to", to.plusDays(1).atStartOfDay())
+                .getResultList().stream().map(r -> new RefundRow(r.getOrder().getOrderCode(), r.getKind(), r.getPercent(),
+                        r.getAmount(), r.getFee(), r.getPaymentMethod(), r.getReason(),
+                        r.getRequestedBy() == null ? null : r.getRequestedBy().getFullName(), r.getCreatedAt())).toList();
+        return new RefundSummary(rows.size(), rows.stream().map(RefundRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                rows.stream().map(RefundRow::fee).reduce(BigDecimal.ZERO, BigDecimal::add), rows);
     }
 
     @Transactional(readOnly = true)
@@ -933,38 +950,27 @@ public class ManagerOperationsService {
                 .setParameter("allStatuses", status == null).setParameter("status", status == null ? ApprovalStatus.PENDING_APPROVAL : status).setMaxResults(150).getResultList().stream().map(this::proposalOf).toList();
     }
 
+    /** Admin decides a manager's reschedule proposal; an approval moves the showtime right away. */
     public Proposal review(String email, Long id, boolean approved, String note) {
         User admin = administrator(email);
         var request = em.find(ApprovalRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (request == null || !PROPOSAL.equals(request.getRequestType()) || request.getCinema() == null) {
             throw missing("Không tìm thấy đề xuất lịch chiếu");
         }
-        if (request.getStatus() != ApprovalStatus.PENDING_APPROVAL) throw conflict("Đề xuất đã được xử lý");
-        request.setStatus(approved ? ApprovalStatus.DRAFT : ApprovalStatus.REJECTED);
+        // DRAFT was the "approved by Admin, waiting for the manager" step of the old two-step flow.
+        if (request.getStatus() != ApprovalStatus.PENDING_APPROVAL && request.getStatus() != ApprovalStatus.DRAFT) {
+            throw conflict("Đề xuất đã được xử lý");
+        }
+        if (approved) {
+            Proposal proposal = proposalOf(request);
+            showtimeManagement.applyApprovedReschedule(proposal.showtimeId(), request.getCinema().getId(),
+                    LocalDateTime.parse(proposal.oldStart()), LocalDateTime.parse(proposal.newStart()));
+        }
+        request.setStatus(approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED);
         request.setReviewNote(note.trim());
         request.setReviewedAt(now());
         request.setReviewedByManager(admin);
         audit(new Scope(admin, request.getCinema()), "REVIEW_SHOWTIME", "ApprovalRequest", id,
-                Map.of("decision", request.getStatus(), "note", note.trim()));
-        return proposalOf(request);
-    }
-
-    public Proposal finalizeProposal(String email, Long id, boolean approved, String note) {
-        var scope = manager(email);
-        var request = em.find(ApprovalRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (request == null || !PROPOSAL.equals(request.getRequestType()) || request.getCinema() == null
-                || !scope.id().equals(request.getCinema().getId())) throw missing("Không tìm thấy đề xuất tại rạp");
-        if (request.getStatus() != ApprovalStatus.DRAFT) throw conflict("Đề xuất chưa sẵn sàng để quản lý duyệt");
-        if (approved) {
-            Proposal proposal = proposalOf(request);
-            showtimeManagement.applyApprovedReschedule(proposal.showtimeId(), scope.id(),
-                    LocalDateTime.parse(proposal.oldStart()), LocalDateTime.parse(proposal.newStart()));
-        }
-        request.setStatus(approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED);
-        request.setReviewedByManager(scope.actor());
-        request.setReviewNote(note.trim());
-        request.setReviewedAt(now());
-        audit(scope, "FINALIZE_SHOWTIME", "ApprovalRequest", id,
                 Map.of("decision", request.getStatus(), "note", note.trim()));
         return proposalOf(request);
     }
