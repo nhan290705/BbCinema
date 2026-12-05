@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-label="Maja Ở Đảo Bão">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1"><stop stop-color="#0d1f33"/><stop offset=".6" stop-color="#2e5675"/><stop offset="1" stop-color="#9ec1d1"/></linearGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".72"/></linearGradient></defs>
+  <rect width="400" height="600" fill="url(#bg)"/>
+  <path d="M0 260q50-30 100 0t100 0t100 0t100 0" fill="none" stroke="#d8ecf3" stroke-opacity="0.35" stroke-width="6"/><path d="M0 300q50-26 100 0t100 0t100 0t100 0" fill="none" stroke="#d8ecf3" stroke-opacity="0.55" stroke-width="6"/><path d="M0 340q50-22 100 0t100 0t100 0t100 0" fill="none" stroke="#d8ecf3" stroke-opacity="0.75" stroke-width="6"/><path d="M0 380q50-18 100 0t100 0t100 0t100 0" fill="none" stroke="#d8ecf3" stroke-opacity="0.95" stroke-width="6"/><path d="M150 230l50-60 50 60z" fill="#0d1f33"/><rect x="190" y="230" width="20" height="40" fill="#0d1f33"/>
+  <rect width="400" height="600" fill="url(#shade)"/>
+  <text x="30" y="480" fill="#fbf7ef" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700">Maja Ở Đảo Bão</text>
+  <text x="30" y="512" fill="#f3ede2" fill-opacity=".85" font-family="Arial,Helvetica,sans-serif" font-size="13">Đạo diễn Tiina Lymi</text>
+</svg>

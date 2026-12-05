@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-label="Kẻ Móc Túi">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1"><stop stop-color="#141414"/><stop offset=".6" stop-color="#3d3d3d"/><stop offset="1" stop-color="#9a9a92"/></linearGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".72"/></linearGradient></defs>
+  <rect width="400" height="600" fill="url(#bg)"/>
+  <rect x="120" y="170" width="160" height="200" rx="14" fill="#d9d6cc" fill-opacity=".14"/><path d="M150 340v-90a12 12 0 0 1 24 0v60m0-80a12 12 0 0 1 24 0v80m0-90a12 12 0 0 1 24 0v90m0-70a12 12 0 0 1 24 0v100c0 30-20 50-55 50s-50-20-60-40l-20-40" fill="none" stroke="#e9e6dc" stroke-width="7" stroke-linecap="round"/>
+  <rect width="400" height="600" fill="url(#shade)"/>
+  <text x="30" y="480" fill="#fbf7ef" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700">Kẻ Móc Túi</text>
+  <text x="30" y="512" fill="#f3ede2" fill-opacity=".85" font-family="Arial,Helvetica,sans-serif" font-size="13">Đạo diễn Robert Bresson</text>
+</svg>

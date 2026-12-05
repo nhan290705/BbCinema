@@ -16,9 +16,11 @@ export async function request(path, { method = 'GET', body, signal, ...options }
     }
     const response = await fetch(path, { ...options, method, body: body === undefined ? undefined : multipart ? body : JSON.stringify(body), headers, credentials: 'same-origin', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal })
     const result = response.status === 204 ? null : await response.json().catch(() => null)
+    // Khách chưa đăng nhập vẫn xem được /home: câu hỏi "tôi là ai" (/api/users/me) trả 401 là bình thường.
+    // Các API khác trả 401 nghĩa là cần đăng nhập (hoặc phiên đã hết): về trang đăng nhập rồi quay lại đúng chỗ.
     if (response.status === 401 && typeof window !== 'undefined' &&
-      window.location.pathname === '/home' && !path.startsWith('/api/auth/')) {
-      window.location.replace('/login')
+      window.location.pathname === '/home' && !path.startsWith('/api/auth/') && path !== '/api/users/me') {
+      window.location.replace(`/login?${new URLSearchParams({ next: `/home${window.location.hash}` })}`)
     }
     if (!response.ok) throw new ApiError(result?.message || (response.status === 401 ? 'Vui lòng đăng nhập để tiếp tục.' : 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.'), response.status, result?.errors)
     return result
@@ -51,7 +53,10 @@ export const api = {
   orders: (page, status) => request(`/api/customer/orders?${new URLSearchParams({ page, ...(status ? { status } : {}) })}`),
   order: (code, signal) => request(`/api/customer/orders/${encodeURIComponent(code)}`, { signal }),
   resendTicket: (code) => request(`/api/customer/orders/${encodeURIComponent(code)}/email`, { method: 'POST' }),
+  cancelOrder: (code) => request(`/api/customer/orders/${encodeURIComponent(code)}/cancel`, { method: 'POST' }),
   profile: () => request('/api/customer/profile'),
+  loyalty: () => request('/api/customer/loyalty'),
+  loyaltyHistory: (page) => request(`/api/customer/loyalty/history?${new URLSearchParams({ page })}`),
   saveProfile: (body) => request('/api/customer/profile', { method: 'PUT', body }),
   changePassword: (body) => request('/api/customer/password', { method: 'PUT', body }),
   resetPassword: (body) => request('/api/auth/password-reset/confirm', { method: 'POST', body }),

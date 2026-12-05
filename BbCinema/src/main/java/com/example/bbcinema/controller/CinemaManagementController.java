@@ -49,7 +49,7 @@ public class CinemaManagementController {
     public List<AuditoriumResponse> auditoriums(@PathVariable Long cinemaId) { return service.listAuditoriums(cinemaId); }
 
     @PostMapping("/cinemas/{cinemaId}/auditoriums")
-    @ResponseStatus(HttpStatus.ACCEPTED)
+    @ResponseStatus(HttpStatus.CREATED)
     public Entry createAuditorium(Authentication auth, @PathVariable Long cinemaId, @RequestParam(required = false) Long proposalId,
                                   @Valid @RequestBody AuditoriumRequest body) {
         return approvals.submit(auth.getName(), Kind.ROOM, cinemaId, proposalId, body, null, null);
@@ -66,6 +66,12 @@ public class CinemaManagementController {
     @PostMapping("/seat-types")
     @ResponseStatus(HttpStatus.CREATED)
     public SeatTypeResponse createSeatType(@Valid @RequestBody SeatTypeRequest body) { return service.createSeatType(body); }
+
+    /** Chỉ sửa phụ thu: đổi tên/số ô sẽ làm sai sơ đồ ghế đã vẽ. Giá các suất đã tạo không đổi. */
+    @PutMapping("/seat-types/{id}")
+    public SeatTypeResponse updateSeatType(@PathVariable Integer id, @Valid @RequestBody SeatTypeSurchargeRequest body) {
+        return service.updateSeatTypeSurcharge(id, body);
+    }
 
     @PostMapping("/auditoriums/{id}/seats/generate")
     @ResponseStatus(HttpStatus.CREATED)

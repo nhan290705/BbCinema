@@ -29,7 +29,7 @@ public class SeatLayoutController {
     public LayoutResponse save(@PathVariable Long id, @Valid @RequestBody SaveLayoutRequest body) { return service.saveLayout(id, body); }
 
     @PostMapping("/{id}/copy-layout")
-    @ResponseStatus(HttpStatus.ACCEPTED)
+    @ResponseStatus(HttpStatus.CREATED)
     public Entry copy(Authentication auth, @PathVariable Long id, @Valid @RequestBody CopyLayoutRequest body) {
         return approvals.submit(auth.getName(), Kind.ROOM_COPY, body.cinemaId(), null, body, null, id);
     }

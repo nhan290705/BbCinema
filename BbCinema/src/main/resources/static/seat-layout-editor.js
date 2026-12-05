@@ -3,6 +3,8 @@
 ((global) => {
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const cellKey = (x, y) => `${x},${y}`;
+  // Tên loại ghế hiển thị bằng tiếng Việt (mã STANDARD/VIP/COUPLE vẫn giữ nguyên trong dữ liệu).
+  const seatLabel = (name) => ({ STANDARD: "Ghế thường", VIP: "Ghế VIP", COUPLE: "Ghế đôi" })[name] || name;
   const rowLabel = (index) => { let text = ""; for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) text = String.fromCharCode(65 + (n - 1) % 26) + text; return text; };
   const width = (seat) => Number(seat.widthUnits || seat.seatSpan || 1);
   const settingsDefault = { seatWidth: 38, seatHeight: 36, columnGap: 7, rowGap: 7, screenPosition: "TOP" };
@@ -177,7 +179,7 @@
   }
   function renderTypes() {
     const previous = $("type").value; $("type").replaceChildren();
-    for (const type of state.types) { const option = document.createElement("option"); option.value = type.id; option.textContent = `${type.typeName} · ${type.seatSpan === 2 ? "đôi" : "đơn"}`; $("type").append(option); }
+    for (const type of state.types) { const option = document.createElement("option"); option.value = type.id; option.textContent = `${seatLabel(type.typeName)} · ${type.seatSpan === 2 ? "đôi" : "đơn"}`; $("type").append(option); }
     if (state.types.some((type) => String(type.id) === previous)) $("type").value = previous;
   }
   function sync() {
@@ -212,13 +214,13 @@
       const size = seat ? width(seat) : 1, button = document.createElement("button"); button.type = "button"; button.className = seat ? `sle-seat is-${seat.status.toLowerCase()}` : "sle-cell-empty";
       button.dataset.cell = cellKey(x, y); button.dataset.cells = Array.from({ length: size }, (_, index) => cellKey(x + index, y)).join(";"); button.style.gridColumn = `${x + 2} / span ${size}`; button.style.gridRow = y + 2;
       button.setAttribute("aria-pressed", "false");
-      if (seat) { button.style.setProperty("--seat-color", typeColor(seat.seatTypeId)); button.textContent = seat.status === "AISLE" ? "·" : `${seat.rowLabel}${seat.colNumber}`; button.title = `${seat.rowLabel}${seat.colNumber} · ${seat.seatTypeName} · rộng ${size} ô · ${seat.status}`; if (seat.seatSpan === 2) button.classList.add("is-couple"); }
+      if (seat) { button.style.setProperty("--seat-color", typeColor(seat.seatTypeId)); button.textContent = seat.status === "AISLE" ? "·" : `${seat.rowLabel}${seat.colNumber}`; button.title = `${seat.rowLabel}${seat.colNumber} · ${seatLabel(seat.seatTypeName)} · rộng ${size} ô · ${({ AVAILABLE: "Hoạt động", BROKEN: "Hỏng", BLOCKED: "Khóa", AISLE: "Lối đi" })[seat.status] || seat.status}`; if (seat.seatSpan === 2) button.classList.add("is-couple"); }
       else { button.textContent = "+"; button.title = `Ô trống ${labelForRow(layout, y)}, cột ${x + 1}`; }
       button.setAttribute("aria-label", button.title); fragment.append(button);
     }
     grid.append(fragment);
     $("legend").replaceChildren();
-    for (const type of state.types) { const count = physical.filter((seat) => seat.seatTypeId === type.id).length; if (!count) continue; const item = document.createElement("span"), dot = document.createElement("i"); dot.style.backgroundColor = typeColor(type.id); item.append(dot, document.createTextNode(`${type.typeName}: ${count}`)); $("legend").append(item); }
+    for (const type of state.types) { const count = physical.filter((seat) => seat.seatTypeId === type.id).length; if (!count) continue; const item = document.createElement("span"), dot = document.createElement("i"); dot.style.backgroundColor = typeColor(type.id); item.append(dot, document.createTextNode(`${seatLabel(type.typeName)}: ${count}`)); $("legend").append(item); }
     drawSelection();
   }
   function rectangle(a, b) {
@@ -276,7 +278,7 @@
     state.busy = true; sync(); const roomId = state.layout.auditoriumId, epoch = state.epoch;
     try {
       if (name === "save") { validate(state.layout); const saved = await api(`/api/admin/auditoriums/${roomId}/layout`, "PUT", payload(state.layout)); if (epoch !== state.epoch) return; saved.settings = { ...settingsDefault, ...saved.settings }; state.layout = saved; state.baseline = signature(saved); state.undo = []; state.redo = []; state.selected.clear(); render(); message("Đã lưu sơ đồ. Kích thước, khoảng cách và loại ghế sẽ hiển thị nhất quán ở các trang xem phòng."); await state.bridge?.refreshMap?.(saved); }
-      if (name === "copy") { if (dirty()) throw new Error("Lưu sơ đồ hoặc tải lại trước khi tạo bản sao."); const name = $("copy-name").value.trim(); if (!name || name.length > 100) throw new Error("Tên phòng mới cần từ 1–100 ký tự."); const created = await api(`/api/admin/auditoriums/${roomId}/copy-layout`, "POST", { cinemaId: state.layout.cinemaId, name }); if (epoch !== state.epoch) return; state.baseline = signature(state.layout); message(`Đã gửi phòng bản sao cho quản lý duyệt · yêu cầu #${created.id}.`); }
+      if (name === "copy") { if (dirty()) throw new Error("Lưu sơ đồ hoặc tải lại trước khi tạo bản sao."); const name = $("copy-name").value.trim(); if (!name || name.length > 100) throw new Error("Tên phòng mới cần từ 1–100 ký tự."); const created = await api(`/api/admin/auditoriums/${roomId}/copy-layout`, "POST", { cinemaId: state.layout.cinemaId, name }); if (epoch !== state.epoch) return; state.baseline = signature(state.layout); message(`Đã tạo phòng bản sao “${name}” (#${created.targetId}).`); await state.bridge?.selectRoom?.(String(created.targetId)); }
       if (name === "new-type") { const typeName = $("new-type").value.trim().toUpperCase(), defaultSurcharge = Number($("new-surcharge").value); if (!/^[A-Z][A-Z0-9_]{0,49}$/.test(typeName) || !Number.isFinite(defaultSurcharge) || defaultSurcharge < 0) throw new Error("Tên loại dùng A–Z, số hoặc dấu gạch dưới; phụ thu không âm."); const created = await api("/api/seat-types", "POST", { typeName, defaultSurcharge, seatSpan: Number($("new-span").value) }); state.types.push(created); renderTypes(); $("type").value = created.id; $("width").value = created.seatSpan; await state.bridge?.refreshTypes?.(); message(`Đã tạo loại ${created.typeName}. Chọn vùng ghế rồi bấm Đặt / đổi loại.`); }
     } catch (error) { if (epoch === state.epoch) message(error.status === 409 ? `${error.message} Nếu sơ đồ vừa được người khác cập nhật, hãy bấm Tải lại.` : error.message, true); }
     finally { state.busy = false; sync(); }

@@ -9,7 +9,7 @@
     catch (_) { return null; }
   }
   function posterUrl(value) {
-    if (/^\/demo\/posters\/[a-z0-9-]+\.svg$/.test(value || "") || /^\/uploads\/posters\/[a-f0-9]{32}\.(?:jpg|png)$/.test(value || "")) return value;
+    if (/^\/(?:demo\/posters\/[a-z0-9-]+\.svg|catalog\/posters\/[a-z0-9-]+\.(?:svg|webp))$/.test(value || "") || /^\/uploads\/posters\/[a-f0-9]{32}\.(?:jpg|png)$/.test(value || "")) return value;
     return httpUrl(value);
   }
   function trailer(value) {

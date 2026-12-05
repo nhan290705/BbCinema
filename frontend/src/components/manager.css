@@ -114,3 +114,6 @@
 body[data-admin-page="schedule-proposals"]:not(.admin-ready) #root {
   visibility: hidden;
 }
+
+.manager-price-rules{margin:10px 0 14px;padding-left:18px;font-size:13px;color:var(--muted, #5b6475)}
+.manager-price-rules li{margin:2px 0}

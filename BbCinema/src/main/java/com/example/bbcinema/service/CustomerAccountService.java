@@ -28,6 +28,10 @@ public class CustomerAccountService {
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
     private static final int OTP_MINUTES = 10;
     private static final int OTP_ATTEMPTS = 5;
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CustomerAccountService.class);
+
+    @org.springframework.beans.factory.annotation.Value("${bbcinema.password-reset.demo-otp:true}")
+    private boolean demoOtpEnabled = true;
 
     private final UserRepository users;
     private final NotificationRepository notifications;
@@ -71,15 +75,26 @@ public class CustomerAccountService {
         savePassword(user, next);
     }
 
-    public void requestReset(String email) {
-        if (!messages.mailEnabled()) {
+    /** Result of an OTP request. {@code demoMode} is true only when no SMTP server is configured. */
+    public record ResetRequestResult(boolean demoMode, String demoCode, int validMinutes) {}
+
+    /**
+     * Sends a password-reset OTP by email. Without SMTP and with {@code bbcinema.password-reset.demo-otp=true}
+     * (the default, for local demos) the same OTP is written to the server console and returned so the login page can
+     * show it; configuring SMTP turns this off automatically.
+     */
+    public ResetRequestResult requestReset(String email) {
+        boolean demo = !messages.mailEnabled();
+        if (demo && !demoOtpEnabled) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Gửi mã OTP hiện chưa khả dụng. Vui lòng liên hệ bộ phận hỗ trợ BB Cinema.");
         }
         var account = users.lockByEmail(email.trim()).filter(CustomerAccountService::active).orElse(null);
-        if (account == null) return;
+        if (account == null) return new ResetRequestResult(demo, null, OTP_MINUTES);
         LocalDateTime now = LocalDateTime.now(clock);
         var expires = account.getPasswordOtpExpires();
-        if (expires != null && expires.minusMinutes(OTP_MINUTES).plusSeconds(60).isAfter(now)) return;
+        if (expires != null && expires.minusMinutes(OTP_MINUTES).plusSeconds(60).isAfter(now)) {
+            return new ResetRequestResult(demo, null, OTP_MINUTES);
+        }
 
         String code = String.format(Locale.ROOT, "%06d", OTP_RANDOM.nextInt(1_000_000));
         account.setPasswordOtpHash(encoder.encode(code));
@@ -87,7 +102,13 @@ public class CustomerAccountService {
         account.setPasswordOtpAttempts(0);
         account.setPasswordResetHash(null);
         account.setPasswordResetExpires(null);
+        if (demo) {
+            LOG.warn("[DEMO - chưa cấu hình SMTP] Mã OTP đặt lại mật khẩu cho {}: {} (hiệu lực {} phút)",
+                    account.getEmail(), code, OTP_MINUTES);
+            return new ResetRequestResult(true, code, OTP_MINUTES);
+        }
         messages.passwordResetOtp(account.getEmail(), code, OTP_MINUTES);
+        return new ResetRequestResult(false, null, OTP_MINUTES);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)

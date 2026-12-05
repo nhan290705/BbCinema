@@ -15,10 +15,9 @@ public class AuthPageController {
     @GetMapping("/register")
     public String register() { return "forward:/register.html"; }
 
+    /** Trang khách hàng mở cho cả khách chưa đăng nhập (xem phim, lịch chiếu, rạp); chỉ đặt vé mới cần đăng nhập. */
     @GetMapping("/home")
-    public String customerHome(Authentication auth) {
-        return auth == null || !auth.isAuthenticated() ? "redirect:/login" : "forward:/customer/index.html";
-    }
+    public String customerHome() { return "forward:/customer/index.html"; }
 
     @GetMapping("/manager-catalog-approvals.html")
     public String managerApprovals() { return "redirect:/manager/operations#approvals"; }

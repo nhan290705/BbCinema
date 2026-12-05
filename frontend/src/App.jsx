@@ -16,7 +16,7 @@ import './customer-mint.css'
 
 function CinemaApp() {
   const route = useRoute()
-  const { loading, user, mode, connectionError, reloadCatalog } = useCinema()
+  const { loading, user, mode } = useCinema()
   const [offer, setOffer] = useState(null)
   const authRoute = route === '/login' || route === '/register'
   const authDestination = user ? (route === '/register' && user.role === 'CUSTOMER' ? '#/account' : '#/') : null
@@ -47,13 +47,6 @@ function CinemaApp() {
       </a>}/></main>
   }
   if (location.pathname === '/home' && loading) return <main><Loading/></main>
-  if (location.pathname === '/home' && !loading && mode === 'live' && !user) {
-    return <main className="container page-content">
-      {connectionError
-        ? <Empty title="Chưa thể tải BB Cinema" action={<button className="button button-primary" onClick={() => reloadCatalog()}>Thử lại</button>}>{connectionError}</Empty>
-        : <Loading/>}
-    </main>
-  }
   let page
   if (loading) page = <Loading/>
   else if (route === '/') page = <Home onOffer={setOffer}/>

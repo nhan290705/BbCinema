@@ -246,11 +246,6 @@ public class ManagerOperationsController {
         return service.propose(auth.getName(), input.showtimeId(), input.start(), input.reason());
     }
 
-    @PostMapping(MANAGER + "/proposals/{id}/review")
-    public Proposal finalizeProposal(Authentication auth, @PathVariable Long id, @Valid @RequestBody Review input) {
-        return service.finalizeProposal(auth.getName(), id, input.approved(), input.note());
-    }
-
     @GetMapping(ADMIN)
     public List<Proposal> adminProposals(Authentication auth, @RequestParam(required = false) ApprovalStatus status) {
         return service.proposals(auth.getName(), true, status);

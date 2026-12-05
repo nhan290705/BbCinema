@@ -63,7 +63,10 @@ public final class MovieDtos {
             Integer durationMinutes,
             String ageRating,
             LocalDate releaseDate,
-            List<String> genres
+            List<String> genres,
+            String description,
+            String director,
+            String castList
     ) {}
 
 }

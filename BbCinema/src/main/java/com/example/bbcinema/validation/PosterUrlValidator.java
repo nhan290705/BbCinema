@@ -10,7 +10,7 @@ public class PosterUrlValidator implements ConstraintValidator<PosterUrl, String
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
         if (value == null) return true;
-        if (value.matches("/demo/posters/[a-z0-9-]+\\.svg")) return true;
+        if (value.matches("/demo/posters/[a-z0-9-]+\\.svg|/catalog/posters/[a-z0-9-]+\\.(?:svg|webp)")) return true;
         if (value.matches("/uploads/posters/[a-f0-9]{32}\\.(?:jpg|png)")) return true;
         try {
             URI uri = new URI(value);

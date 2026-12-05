@@ -5,7 +5,10 @@ import com.example.bbcinema.controller.ApiExceptionHandler;
 import com.example.bbcinema.controller.ShowtimeAdminController;
 import com.example.bbcinema.enums.*;
 import com.example.bbcinema.model.cinema.*;
+import com.example.bbcinema.model.booking.SeatHold;
 import com.example.bbcinema.model.movie.Movie;
+import com.example.bbcinema.model.user.Role;
+import com.example.bbcinema.model.user.User;
 import com.example.bbcinema.repository.*;
 import com.example.bbcinema.security.CustomUserDetailsService;
 import com.example.bbcinema.security.SecurityConfig;
@@ -75,6 +78,9 @@ class ShowtimeDatabaseTest {
     @Autowired SeatRepository seats;
     @Autowired MovieRepository movies;
     @Autowired ShowtimeRepository showtimes;
+    @Autowired RoleRepository roles;
+    @Autowired UserRepository users;
+    @Autowired SeatHoldRepository holds;
 
     private final List<Integer> provinceIds = new ArrayList<>(), typeIds = new ArrayList<>();
     private final List<Long> cinemaIds = new ArrayList<>(), roomIds = new ArrayList<>(), seatIds = new ArrayList<>(),
@@ -150,6 +156,40 @@ class ShowtimeDatabaseTest {
         patchStatus(id, "OPEN_FOR_SALE");
         mvc.perform(patch("/api/admin/showtimes/" + id + "/status").with(csrf()).contentType("application/json")
                 .content("{\"status\":\"COMPLETED\"}")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void openShowtimeCanBeEditedOnlyWhileNoSeatIsSoldOrHeld() throws Exception {
+        Fixture f = fixture();
+        long id = createShowtime(f, f.roomId(), "2040-01-05T09:00:00");
+        patchStatus(id, "OPEN_FOR_SALE");
+        Map<String, Object> moved = body(f, f.secondRoomId(), "2040-01-05T13:00:00");
+        mvc.perform(put("/api/admin/showtimes/" + id).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsString(moved)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN_FOR_SALE"))
+                .andExpect(jsonPath("$.auditoriumId").value(f.secondRoomId()));
+        flushAndClear();
+        assertEquals("2040-01-05T13:00", showtimes.findById(id).orElseThrow().getStartTime().toString());
+
+        // Một khách đang giữ ghế → Admin không được đổi giờ/phòng nữa.
+        Role customer = roles.findByRoleNameIgnoreCase("CUSTOMER").orElseThrow();
+        User user = new User(); user.setRole(customer); user.setFullName("Khách kiểm thử");
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        user.setEmail("hold-" + suffix + "@example.test"); user.setPhone("09" + String.format("%08d", Math.floorMod(suffix.hashCode(), 100_000_000)));
+        user.setPasswordHash("x"); user = users.save(user);
+        SeatHold hold = new SeatHold();
+        hold.setShowtime(showtimes.findById(id).orElseThrow());
+        hold.setSeat(seats.findByAuditoriumIdOrderByGridYAscGridXAsc(f.secondRoomId()).get(0));
+        hold.setUser(user); hold.setStatus(HoldStatus.HOLDING);
+        hold.setHeldAt(java.time.LocalDateTime.of(2040, 1, 1, 7, 0));
+        hold.setExpiresAt(java.time.LocalDateTime.of(2040, 1, 1, 7, 5));
+        holds.save(hold);
+        flushAndClear();
+        mvc.perform(put("/api/admin/showtimes/" + id).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsString(body(f, f.secondRoomId(), "2040-01-05T15:00:00"))))
+                .andExpect(status().isConflict());
+        assertEquals("2040-01-05T13:00", showtimes.findById(id).orElseThrow().getStartTime().toString());
     }
 
     private Fixture fixture() {

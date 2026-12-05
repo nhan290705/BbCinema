@@ -14,6 +14,10 @@ test('uploaded poster paths work but traversal, script and arbitrary local paths
   const local = '/uploads/posters/0123456789abcdef0123456789abcdef.png';
   assert.equal(media.posterUrl(local), local);
   assert.equal(media.posterUrl('/demo/posters/summer-train.svg'), '/demo/posters/summer-train.svg');
+  assert.equal(media.posterUrl('/catalog/posters/dune-phan-3.svg'), '/catalog/posters/dune-phan-3.svg');
+  assert.equal(media.posterUrl('/catalog/posters/dune-phan-3.webp'), '/catalog/posters/dune-phan-3.webp');
+  assert.equal(media.posterUrl('/catalog/posters/dune-phan-3.webp.html'), null);
+  assert.equal(media.posterUrl('/catalog/posters/../secret.svg'), null);
   for (const url of ['/uploads/posters/../secret.png', '/uploads/posters/%2e%2e/secret.png', '/uploads/posters/0123456789abcdef0123456789abcdef.svg', '//evil.example/poster.jpg', '/admin.html', 'javascript:alert(1)', 'https://user:pass@example.com/a.jpg']) assert.equal(media.posterUrl(url), null, url);
 });
 
