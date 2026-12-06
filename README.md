@@ -45,6 +45,8 @@ psql -U postgres -c "CREATE DATABASE bbcinema_db"
 
 Không cần chạy file SQL nào. Lần chạy đầu, ứng dụng tự tạo bảng (`spring.jpa.hibernate.ddl-auto=update`)
 và tự nạp dữ liệu mẫu: 6 rạp BB Cinema, phòng, ghế, phim, combo, ưu đãi, lịch chiếu cho tuần hiện tại và tài khoản demo.
+Kèm theo là dữ liệu hoạt động mẫu: Quản lý, nhân viên và ca làm cho từng rạp, 1.200 khách hàng mẫu, đơn vé và bắp nước đã thanh toán
+trong tối đa 30 ngày gần nhất (chỉ những ngày đã có phim khởi chiếu) và vé đã bán trước cho các suất sắp tới.
 Muốn tạo CSDL bằng SQL thì chạy lần lượt `database/schema.sql` rồi `database/seed.sql` (xem phần [Cơ sở dữ liệu](#cơ-sở-dữ-liệu)).
 
 ### 2. Cấu hình kết nối
@@ -95,11 +97,12 @@ Khi phát triển giao diện có thể chạy `npm run dev` (http://127.0.0.1:5
 | `/cinema-management.html` | Tỉnh/thành, rạp, phòng chiếu, loại ghế (phụ thu), sơ đồ ghế | Admin |
 | `/showtime-management.html` | Suất chiếu, định dạng 2D/3D, giá vé theo loại ghế, mở bán/hủy | Admin |
 | `/admin-employees.html` | Tài khoản nhân sự | Admin |
-| `/admin-offers.html` | Combo, dịch vụ và voucher khuyến mãi | Admin |
+| `/admin-offers.html` | Combo, dịch vụ (ảnh nhập địa chỉ hoặc tải từ máy) và voucher khuyến mãi (số lượt đã dùng, còn lại) | Admin |
 | `/admin/banners` | Banner trang chủ | Admin |
-| `/admin-catalog-approvals.html` | Duyệt đề xuất của Quản lý | Admin |
-| `/manager/operations` | Điều hành rạp: tổng quan, nhân viên, lịch chiếu, đề xuất, ca làm, chốt tiền, hoàn tiền, báo cáo… | Quản lý |
-| `/staff` | Bán vé tại quầy, bán combo, kiểm vé (quét QR), đơn & combo, sự cố, ca làm | Nhân viên |
+| `/admin-catalog-approvals.html` | Duyệt đề xuất phim, phòng chiếu của Quản lý | Admin |
+| `/manager/operations` | Điều hành rạp: tổng quan, nhân viên, lịch chiếu theo ngày (tạo, kéo để dời suất), phân ca theo ngày, đề xuất phim/phòng, chốt tiền, hoàn tiền, báo cáo… | Quản lý |
+| `/manager-seat-layout.html` | Chỉnh sơ đồ ghế các phòng của rạp mình (mở từ tab "Phòng và ghế") | Quản lý |
+| `/staff` | Bán vé tại quầy (thanh toán xong tự mở hộp thoại in vé, cùng mẫu ảnh vé online), bán combo, kiểm vé (quét QR), đơn & combo, sự cố, ca làm | Nhân viên |
 | `/pay/demo/{token}` | Trang thanh toán mô phỏng (mở từ mã QR, không trừ tiền thật) | Khách hàng |
 | `/swagger-ui/index.html` | Tài liệu và thử API (Swagger UI). Đặc tả JSON: `/v3/api-docs` | Lập trình viên |
 
@@ -119,6 +122,21 @@ Các tài khoản này được tạo ở lần chạy đầu nếu chưa có. T
 
 Quản lý và Nhân viên demo được gán vào rạp đầu tiên đang hoạt động. Nhân viên demo có sẵn ca làm 08:00–23:30 trong 7 ngày tới.
 Đây là mật khẩu demo, cần đổi hoặc tắt (`BBCINEMA_DEMO_ACCOUNTS=false`) nếu đưa lên môi trường thật.
+
+### Tài khoản trong dữ liệu hoạt động mẫu
+
+Các tài khoản sau dùng chung mật khẩu demo ở trên. `<rạp>` là một trong `hoankiem`, `caugiay`, `benthanh`, `thuduc`, `haichau`, `ninhkieu`.
+
+| Vai trò | Email | Ghi chú |
+| --- | --- | --- |
+| Quản lý rạp | `quanly.<rạp>@bbcinema.vn` | Chỉ tạo cho rạp chưa có Quản lý. Rạp đầu tiên đã có `quanly@bbcinema.vn` |
+| Nhân viên | `nhanvien.<rạp>1@bbcinema.vn`, `…2`, `…3` | 3 người mỗi rạp; rạp đã có từ 2 nhân viên khác thì thêm 2 người |
+| Khách hàng | `khachmau0001@bbcinema.vn` … `khachmau1200@bbcinema.vn` | Có đơn đã mua, vé, điểm và hạng thành viên |
+
+Mỗi ngày có ca sáng 08:00–15:45 và ca chiều 15:15–00:30 (sang hôm sau), nhân viên mẫu luân phiên nhau.
+Ca đã qua được xác nhận, bàn giao tiền mặt và kết ca như khi nhân viên làm trên ứng dụng; ca trong 7 ngày tới ở trạng thái đã xếp lịch.
+Mỗi lần khởi động, ứng dụng bổ sung đơn bán từ lần chạy trước đến hiện tại, soát vé cho các suất đã chiếu và kết thúc các ca đã hết giờ.
+Dữ liệu đã có không bị xóa hay sửa. Tắt bằng `BBCINEMA_SAMPLE_ACTIVITY=false`.
 
 ## Một số quy tắc nghiệp vụ chính
 
@@ -147,10 +165,11 @@ Quản lý và Nhân viên demo được gán vào rạp đầu tiên đang ho�
 | `BBCINEMA_SHOW_SQL` | `false` | In câu SQL ra console (bật khi cần gỡ lỗi) |
 | `BBCINEMA_CATALOG_DATA` | `true` | Nạp danh mục mẫu: rạp, phim, combo, ưu đãi, lịch chiếu tuần hiện tại |
 | `BBCINEMA_DEMO_ACCOUNTS` | `true` | Tạo tài khoản demo cho các vai trò |
+| `BBCINEMA_SAMPLE_ACTIVITY` | `true` | Thêm dữ liệu hoạt động mẫu: nhân sự và ca làm từng rạp, khách hàng mẫu, đơn bán 30 ngày gần nhất. Chỉ thêm dòng còn thiếu |
 | `BBCINEMA_DEMO_DATA` | `false` | Bộ dữ liệu hư cấu "(Mẫu)" cũ |
 | `BBCINEMA_DEMO_PAYMENT` / `BBCINEMA_DEMO_CHECKIN` | `true` | Thanh toán QR mô phỏng / soát vé mô phỏng |
 | `BBCINEMA_DEMO_OTP` | `true` | OTP quên mật khẩu ở chế độ demo khi chưa có SMTP |
-| `BBCINEMA_POSTER_DIR` | `uploads/posters` | Thư mục lưu poster tải lên |
+| `BBCINEMA_POSTER_DIR` | `uploads/posters` | Thư mục lưu ảnh tải lên: poster phim, banner, ảnh sản phẩm |
 | `BBCINEMA_OPEN_BROWSER` | `true` | Tự mở trình duyệt khi khởi động |
 
 ## Cơ sở dữ liệu
@@ -161,6 +180,8 @@ Quản lý và Nhân viên demo được gán vào rạp đầu tiên đang ho�
 - `database/seed.sql`: dữ liệu mẫu do các bộ khởi tạo của ứng dụng sinh ra. Lịch chiếu cố định từ 04/12/2026 đến 10/12/2026.
   Mỗi lần khởi động, ứng dụng tự xếp suất chiếu cho những ngày còn trống trong 7 ngày tới (phòng nào trong ngày đã có suất thì giữ nguyên),
   nên chạy sau ngày 10/12/2026 vẫn có lịch chiếu để đặt vé.
+  `seed.sql` không chứa dữ liệu hoạt động mẫu (nhân sự mẫu, ca làm, khách hàng mẫu, đơn hàng). Phần này phụ thuộc ngày chạy,
+  nên ứng dụng tự thêm khi khởi động.
 
 ```bash
 psql -U postgres -c "CREATE DATABASE bbcinema_db"

@@ -7,7 +7,7 @@ Hệ thống được kiểm thử tự động ở ba mức. Mọi test case d�
 | Mức | Công cụ | Phạm vi | Vị trí |
 | --- | --- | --- | --- |
 | Đơn vị (unit) | JUnit 5, Mockito | Quy tắc nghiệp vụ thuần: giá vé, chính sách hoàn tiền, điểm thành viên, chọn và giữ ghế, báo cáo, OTP | `service/*`, `LoyaltyServiceTest`, `BookingFlowTest`, `config/BrowserLauncherTest`, `validation/PosterUrlValidatorTest` |
-| Tích hợp web (MockMvc) | Spring Boot Test, Spring Security Test | API + bảo mật (phiên, CSRF, vai trò) + kiểm tra dữ liệu vào, với repository giả lập | `AuthFlowTest`, `AuthPageTest`, `*ManagementTest`, `SeatLayoutTest`, `AdminOverviewTest` |
+| Tích hợp web (MockMvc) | Spring Boot Test, Spring Security Test | API + bảo mật (phiên, CSRF, vai trò) + kiểm tra dữ liệu vào, với repository giả lập | `AuthFlowTest`, `AuthPageTest`, `*ManagementTest`, `SeatLayoutTest`, `AdminOverviewTest`, `Manager*ApiTest`, `AdminOffersImageTest` |
 | Tích hợp CSDL | Spring Boot Test + PostgreSQL thật | Khóa dòng, ràng buộc UNIQUE, tranh chấp đồng thời, giao dịch, tác vụ nhả ghế quá hạn (gọi trực tiếp `BookingExpiryJob.releaseExpired()`) | `*DatabaseTest.java` (chỉ chạy khi `BBCINEMA_DATABASE_TEST=true`) |
 | Giao diện | `node --test` | Logic phía React: chọn ghế, tính tiền, đồng hồ, gọi API | `frontend/tests/*.test.mjs` |
 
@@ -24,18 +24,18 @@ cd BbCinema && BBCINEMA_DATABASE_TEST=true ./mvnw test    # gồm cả test CSDL
 cd frontend && npm test
 ```
 
-## 4.2. Kết quả chạy (04/12/2026)
+## 4.2. Kết quả chạy (06/12/2026)
 
 | Lệnh | Số test | Đạt | Lỗi | Bỏ qua | Thời gian |
 | --- | --- | --- | --- | --- | --- |
-| `./mvnw test` | 167 | 124 | 0 | 43 (test CSDL, khi không bật cờ) | ≈ 4 giây |
-| `BBCINEMA_DATABASE_TEST=true ./mvnw test` | 167 | **167** | 0 | 0 | ≈ 17 giây |
+| `./mvnw test` | 182 | 136 | 0 | 46 (test CSDL, khi không bật cờ) | ≈ 5 giây |
+| `BBCINEMA_DATABASE_TEST=true ./mvnw test` | 182 | **182** | 0 | 0 | ≈ 48 giây |
 | `npm test` (frontend) | 12 | **12** | 0 | 0 | < 1 giây |
 
 Trích phần tổng kết của Maven (lần chạy có CSDL):
 
 ```
-[INFO] Tests run: 167, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 182, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -47,7 +47,7 @@ Chi tiết theo lớp test (lần chạy có CSDL):
 | `AuthPageTest` | 6 | Định tuyến trang, quyền theo vai trò, chuyển về `/login` |
 | `PasswordResetDemoModeTest` | 4 | Quên mật khẩu: chế độ demo và SMTP |
 | `BookingFlowTest` | 14 | Sơ đồ ghế, giữ ghế, quy tắc chọn ghế, đồng hồ, đơn chờ |
-| `BookingDatabaseTest` | 24 | Luồng đặt vé – thanh toán – soát vé – hoàn tiền trên CSDL thật, tranh chấp ghế; thêm banner, Swagger, OTP, điều hành của Quản lý, đề xuất, Admin tạo phim/suất |
+| `BookingDatabaseTest` | 25 | Luồng đặt vé – thanh toán – soát vé – hoàn tiền trên CSDL thật, tranh chấp ghế; thêm banner, Swagger, OTP, điều hành của Quản lý (sửa/dời suất, giao ca, sơ đồ ghế), đề xuất phim/phòng, Admin tạo phim/suất |
 | `LoyaltyServiceTest` | 9 | Tích điểm, lên hạng, dùng điểm, hoàn điểm |
 | `RefundPolicyTest` | 3 | Chính sách hoàn vé theo thời gian |
 | `TicketPricingTest` | 5 | Bảng giá vé gợi ý |
@@ -62,16 +62,20 @@ Chi tiết theo lớp test (lần chạy có CSDL):
 | `AdminOverviewTest` | 3 | Tổng quan Admin |
 | `AdminReportServiceTest` | 3 | Báo cáo doanh thu (đơn vị) |
 | `AdminReportDatabaseTest` | 1 | Báo cáo khớp đơn đã thanh toán |
-| `CatalogDataServiceTest` | 4 | Dữ liệu mẫu |
+| `CatalogDataServiceTest` | 5 | Dữ liệu mẫu, ảnh của từng món trong thực đơn |
 | `CatalogDataDatabaseTest` | 2 | Nạp dữ liệu mẫu không nhân đôi |
 | `DemoDataDatabaseTest` | 3 | Tài khoản demo đủ vai trò; nạp dữ liệu mẫu không nhân đôi và giữ chỉnh sửa |
+| `SampleActivityDatabaseTest` | 2 | Dữ liệu hoạt động mẫu: tiền đơn, vé, điểm, hạng, ca và tiền mặt khớp nhau; mọi suất sắp chiếu có người trực; không đổi dữ liệu cũ; chạy lại không nhân đôi; lần chạy sau kết ca và soát vé đúng |
 | `BrowserLauncherTest` | 6 | Tự mở trình duyệt khi khởi động |
 | `PosterUrlValidatorTest` | 2 | Kiểm tra đường dẫn poster an toàn |
-| **Tổng** | **167** | |
+| `ManagerShowtimeEditApiTest` | 5 | API Quản lý sửa/dời suất, giao ca; quyền, CSRF, dữ liệu sai; không còn đề xuất suất chiếu |
+| `ManagerSeatLayoutApiTest` | 2 | API sơ đồ ghế của Quản lý: mở, lưu, nhân bản; quyền, CSRF |
+| `AdminOffersImageTest` | 4 | Ảnh sản phẩm tải từ máy (JPG/PNG), giữ địa chỉ ảnh khi không chọn tệp |
+| **Tổng** | **182** | |
 
 ## 4.3. Bảng test case các luồng chính
 
-Cột "Kết quả thực tế" ghi kết quả của lần chạy ngày 04/12/2026. Cột cuối là test tự động tương ứng, dạng `Lớp#phương_thức`.
+Cột "Kết quả thực tế" ghi kết quả của lần chạy ngày 06/12/2026. Cột cuối là test tự động tương ứng, dạng `Lớp#phương_thức`.
 
 ### Tài khoản và phân quyền
 
@@ -123,7 +127,7 @@ Cột "Kết quả thực tế" ghi kết quả của lần chạy ngày 04/12/2
 | TC-TT-08 | Lên hạng | Khách 1.900 điểm, thanh toán 200.000đ, rồi thêm 100.000đ | Lên Silver (≥ 2.000); đơn sau tích theo hệ số 1,20 (120 điểm) | Đạt | `LoyaltyServiceTest#currentTierRateAppliesAndCrossingThresholdUpgrades` |
 | TC-TT-09 | Không cộng điểm hai lần | Gọi tích điểm hai lần cho một đơn | Chỉ cộng một lần | Đạt | `LoyaltyServiceTest#orderIsNeverCreditedTwice` |
 | TC-TT-10 | Điểm khi hủy đơn | Dùng điểm khi đặt rồi hủy; đơn đã thanh toán dùng điểm | Hủy trước khi trả tiền: trả lại điểm; được tích điểm trên phần tiền đã trả | Đạt | `BookingDatabaseTest#customerRedeemsPointsAtCheckoutGetsThemBackOnCancelAndEarnsOnThePaidRemainder` |
-| TC-TT-11 | Vé điện tử | Đơn đã thanh toán | Tải được 1 ảnh PNG vé, gửi được email; nhân viên soát vé cả đơn | Đạt | `BookingDatabaseTest#customerGetsOnePngAndEmailAndStaffChecksInTheWholeOrder` |
+| TC-TT-11 | Vé điện tử | Đơn đã thanh toán | Tải được 1 ảnh PNG vé, gửi được email; nhân viên soát vé cả đơn; nhân viên in lại được đúng ảnh vé khách tải về | Đạt | `BookingDatabaseTest#customerGetsOnePngAndEmailAndStaffChecksInTheWholeOrder` |
 | TC-TT-12 | Tính tổng tiền phía giao diện | Vé + combo + mã giảm có trần | Tổng đúng, giảm giá không vượt trần | Đạt | `frontend`: "Tổng vé, combo và giới hạn mã giảm được tính đúng" |
 
 ### Hoàn vé
@@ -141,15 +145,17 @@ Cột "Kết quả thực tế" ghi kết quả của lần chạy ngày 04/12/2
 
 | Mã | Mô tả | Dữ liệu vào | Kết quả mong đợi | Kết quả thực tế | Test tự động |
 | --- | --- | --- | --- | --- | --- |
-| TC-NV-01 | Bán vé tại quầy, soát vé, giao combo, bàn giao ca | Nhân viên được gán rạp; bán vé tiền mặt; quét mã; giao combo; bàn giao ca | Chỉ thao tác trên rạp được gán; vé soát thành CHECKED_IN; combo thành SERVED; ca được bàn giao | Đạt | `BookingDatabaseTest#staffCounterCheckInComboAndHandoffUseAssignedCinemaAndSharedBooking` |
+| TC-NV-01 | Bán vé tại quầy, soát vé, giao combo, bàn giao ca | Nhân viên được gán rạp; bán vé tiền mặt; lấy ảnh vé để in; quét mã; giao combo; bàn giao ca | Chỉ thao tác trên rạp được gán; ảnh vé có QR đúng mã đơn, nhân viên rạp khác nhận 404, Quản lý nhận 403; vé soát thành CHECKED_IN; combo thành SERVED; ca được bàn giao | Đạt | `BookingDatabaseTest#staffCounterCheckInComboAndHandoffUseAssignedCinemaAndSharedBooking` |
 | TC-NV-02 | Soát vé cả đơn | Đơn 2 ghế (A1, A2) thanh toán bằng QR mô phỏng; quét mã đơn khi tắt rồi bật chế độ kiểm vé mô phỏng | Tắt chế độ mô phỏng → DEMO_ONLY; bật → xem trước "A1, A2", xác nhận → cả đơn CHECKED_IN; quét lại → USED | Đạt | `BookingDatabaseTest#customerGetsOnePngAndEmailAndStaffChecksInTheWholeOrder` |
 
 ### Quản lý rạp và Admin
 
 | Mã | Mô tả | Dữ liệu vào | Kết quả mong đợi | Kết quả thực tế | Test tự động |
 | --- | --- | --- | --- | --- | --- |
-| TC-QL-01 | Quản lý điều hành rạp mình | Quản lý thao tác trên rạp được gán và rạp khác | Thao tác được trên rạp mình, bị chặn ở rạp khác | Đạt | `BookingDatabaseTest#managerCanOperateItsCinemaAndAdminReviewsScheduleProposals` |
-| TC-QL-02 | Đề xuất chỉ có hiệu lực khi Admin duyệt | Quản lý gửi đề xuất; Admin duyệt/từ chối | Trước khi duyệt không thay đổi dữ liệu; sau khi duyệt mới áp dụng | Đạt | `BookingDatabaseTest#managerProposalsTakeEffectOnlyWhenAdminApproves` |
+| TC-QL-01 | Quản lý điều hành rạp mình, tự sửa/dời suất và giao ca | Quản lý thao tác trên rạp được gán và rạp khác; dời suất chưa có vé và suất đã có ghế giữ; kéo ca sang đồng nghiệp, người rạp khác | Thao tác được trên rạp mình, bị chặn ở rạp khác; suất đổi ngay, không qua Admin; giờ mới thiếu 15 phút dọn phòng → 409; suất đã có ghế giữ chỉ dời giờ trong cùng phòng và cần lý do; giao ca được cho nhân viên cùng rạp không trùng ca, không đổi người khi ca trước đã chọn bàn giao tiền cho ca này | Đạt | `BookingDatabaseTest#managerCanOperateItsCinemaAndEditsShowtimesWithoutAdminApproval` |
+| TC-QL-02 | Đề xuất phim/phòng chỉ có hiệu lực khi Admin duyệt | Quản lý gửi đề xuất phòng mới; Admin duyệt/từ chối; Quản lý gửi đề xuất suất chiếu | Trước khi duyệt không thay đổi dữ liệu; sau khi duyệt mới áp dụng; đề xuất suất chiếu → 400 | Đạt | `BookingDatabaseTest#managerProposalsTakeEffectOnlyWhenAdminApproves`, `ManagerShowtimeEditApiTest#managersNoLongerProposeShowtimesToTheAdmin` |
+| TC-QL-03 | API sửa/dời suất và dời/giao ca | `PUT /api/manager/management/showtimes/{id}` và `/shifts/{id}` (có/không `staffId`); vai trò khác, thiếu CSRF, giá âm, định dạng `4D`, lý do > 1000 ký tự | Quản lý gọi được, giá/định dạng để trống thì giữ như cũ; vai trò khác hoặc thiếu CSRF → 403; dữ liệu sai → 400; API đề xuất đổi giờ cũ → 404 | Đạt | `ManagerShowtimeEditApiTest` (5 test) |
+| TC-QL-04 | Quản lý chỉnh sơ đồ ghế phòng của rạp mình | Mở, lưu, nhân bản sơ đồ phòng rạp mình; phòng rạp khác; phòng có suất sắp chiếu | Lưu và nhân bản được, ghi nhật ký; phòng rạp khác → 404; phòng có suất sắp chiếu chỉ đổi được tình trạng ghế, đổi cấu trúc → 409; vai trò khác hoặc thiếu CSRF → 403 | Đạt | `BookingDatabaseTest#managerEditsSeatMapsOnlyInItsOwnCinemaWithTheSameLockAsAdmin`, `ManagerSeatLayoutApiTest` (2 test) |
 | TC-SC-01 | Tạo suất chiếu | Phim 120 phút, giờ bắt đầu, giá từng loại ghế | Giờ kết thúc = bắt đầu + thời lượng; lưu đúng giá đã nhập | Đạt | `ShowtimeManagementTest#creationDerivesEndFromDurationAndSavesExplicitPrices` |
 | TC-SC-02 | Chặn trùng lịch phòng | Suất mới chồng giờ hoặc cách suất trước < 15 phút; suất qua nửa đêm | 409 (thông báo "Trùng lịch phòng chiếu hoặc không đủ 15 phút dọn phòng…"), không lưu; trên CSDL thật: phòng khác, suất đã hủy, cách đúng 15 phút thì được | Đạt | `ShowtimeManagementTest#overlappingScheduleReturnsConflictWithoutSaving`, `ShowtimeDatabaseTest#midnightOverlapIsRejectedWhileAdjacencyOtherRoomsAndCancelledSlotsAreAllowed` |
 | TC-SC-03 | Giá phải đủ mọi loại ghế | Thiếu giá một loại ghế, hoặc trùng loại | 400, không lưu | Đạt | `ShowtimeManagementTest#pricesMustCoverEveryPhysicalTypeExactlyOnce`, `ShowtimeDatabaseTest#incompletePricingDoesNotPersistAndFutureShowCannotBeCompleted` |
@@ -162,6 +168,7 @@ Cột "Kết quả thực tế" ghi kết quả của lần chạy ngày 04/12/2
 | TC-AD-04 | Thể loại | Tạo trùng tên, đổi tên trùng thể loại khác, xóa thể loại đang dùng | Cả ba trường hợp → 409 | Đạt | `MovieManagementTest#duplicateGenresAndDeletingAssignedGenreReturnConflict` |
 | TC-AD-05 | Báo cáo doanh thu | Dữ liệu đơn đang có trong CSDL | Số đơn và doanh thu khớp truy vấn SQL trên đơn PAID (theo thanh toán thành công); tổng các mốc ngày/tuần/tháng bằng tổng chung; số vé theo mốc/phim/rạp cộng lại khớp; lọc theo rạp khớp | Đạt | `AdminReportDatabaseTest#reportMatchesPaidOrdersAndItsPartsAddUp` |
 | TC-AD-06 | Báo cáo theo ngày/tuần/tháng | Khoảng 28/11–04/12; khoảng ngày sai | Chia đủ 7 ngày, 2 tuần, 2 tháng kể cả khi không có doanh thu; khoảng sai → thông báo tiếng Việt | Đạt | `AdminReportServiceTest#everyDayWeekAndMonthOfTheRangeIsABucketEvenWithoutSales`, `AdminReportServiceTest#invalidRangesAreRefusedInVietnamese` |
+| TC-AD-08 | Ảnh sản phẩm bắp nước/combo | Tạo/sửa sản phẩm kèm tệp JPG/PNG; tệp không phải ảnh; tài khoản Nhân viên; lưu không chọn tệp | Ảnh được lưu và gắn vào sản phẩm, các trường khác giữ nguyên; tệp sai → 400; không phải Admin → 403; không chọn tệp thì dùng địa chỉ ảnh đã nhập | Đạt | `AdminOffersImageTest` (4 test) |
 | TC-AD-07 | Quyền Admin và CSRF | Gọi API quản trị khi chưa đăng nhập, không phải Admin, hoặc thiếu CSRF | Chưa đăng nhập → 401; không phải Admin hoặc thiếu CSRF → 403 | Đạt | `CinemaManagementTest#managementRequiresAdminAndCsrfWhileAuthenticatedUsersCanView`, `ShowtimeManagementTest#adminAndCsrfRequiredForChanges` |
 
 ## 4.4. Kiểm tra thủ công trên giao diện
@@ -175,3 +182,14 @@ Ngoài test tự động, các luồng dưới đây đã được chạy thử 
 | TC-UI-03 | Admin mở trang tổng quan | Biểu đồ doanh thu, tooltip, xếp hạng phim/rạp hiển thị đúng. Tooltip không hiện dòng ưu đãi khi bằng 0 |
 | TC-UI-04 | Admin sửa giờ một suất đang mở bán | Giờ trùng suất sau bị chặn kèm thông báo tiếng Việt. Giờ hợp lệ thì lưu được, suất vẫn mở bán |
 | TC-UI-05 | Mở `/staff` khi chưa đăng nhập | Chuyển về trang đăng nhập |
+
+Các luồng của Quản lý dưới đây được chạy thử ngày 06/12/2026 bằng tài khoản Quản lý demo trên CSDL demo, thao tác qua giao diện;
+dữ liệu bị đổi khi thử đã được trả lại như cũ (nhật ký thao tác vẫn giữ các dòng ghi nhận):
+
+| Mã | Thao tác | Kết quả |
+| --- | --- | --- |
+| TC-UI-06 | Tab Lịch chiếu, lịch theo ngày: kéo một suất chưa có vé chồng lên suất khác, rồi kéo tới giờ trống | Lần đầu báo lỗi trùng lịch, không lưu. Lần sau lưu ngay giờ mới, không qua Admin; nhật ký ghi "Sửa / dời suất chiếu" |
+| TC-UI-07 | Kéo một suất đã có vé | Mở biểu mẫu sửa: phim, phòng, giá, định dạng bị khóa, phải nhập lý do mới lưu được |
+| TC-UI-08 | Bấm vào khoảng trống trên lịch theo ngày | Biểu mẫu tạo suất mở ra, điền sẵn phòng và giờ bắt đầu đã bấm |
+| TC-UI-09 | Tab Ca làm, phân ca theo ngày: kéo một ca sang hàng nhân viên khác; thả vào hàng "Suất cần người" | Ca được giao cho người mới sau khi ghi lý do, nhật ký ghi "Điều chỉnh ca" kèm tên người cũ → người mới; hàng "Suất cần người" không nhận ca thả vào |
+| TC-UI-10 | Tab Gửi đề xuất | Chỉ còn hai loại "Phim mới" và "Phòng chiếu mới". Gọi thẳng API với loại suất chiếu bị từ chối (400) |

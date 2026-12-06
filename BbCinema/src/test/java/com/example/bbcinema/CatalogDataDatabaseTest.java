@@ -76,7 +76,12 @@ class CatalogDataDatabaseTest {
         assertEquals(0L, scalar("select count(*) from movies where poster_url like '/catalog/posters/%.svg' and status in ('NOW_SHOWING','COMING_SOON')"));
         assertTrue(scalar("select count(*) from promotions where promo_code in ('BBCINEMA10','CHAOBAN30K','BBCOMBO15','GIANGSINH2026') and approval_status = 'APPROVED'") == 4);
         assertEquals(4L, scalar("select count(*) from products where sku like 'BB-COMBO-%' and is_combo"));
-        assertTrue(scalar("select count(*) from combo_items ci join products p on p.id = ci.combo_product_id where p.sku = 'BB-COMBO-FAMILY'") == 3);
+        // Combo Gia Đình = 2 bắp lớn + 4 nước. Bản cài mới không còn khoai tây trong combo (CSDL cũ giữ nguyên dòng đã có).
+        assertEquals(6L, scalar("""
+                select coalesce(sum(ci.quantity), 0) from combo_items ci join products p on p.id = ci.combo_product_id
+                join products c on c.id = ci.child_product_id
+                where p.sku = 'BB-COMBO-FAMILY' and c.sku in ('BB-POP-BUTTER-L', 'BB-DRINK-COKE-L')"""));
+        if (fresh) assertEquals(2L, scalar("select count(*) from combo_items ci join products p on p.id = ci.combo_product_id where p.sku = 'BB-COMBO-FAMILY'"));
         assertEquals(15L * 6, scalar("""
                 select count(*) from cinema_inventories i join cinemas c on c.id = i.cinema_id join products p on p.id = i.product_id
                 where c.cinema_name like 'BB Cinema %' and p.sku like 'BB-%' and p.sku not like 'BB-DEMO-%'"""));

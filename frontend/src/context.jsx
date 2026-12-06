@@ -21,7 +21,7 @@ export function useRoute() {
 }
 
 export function CinemaProvider({ children }) {
-  const [preference, setPreference] = useState(() => ['/home', '/admin/banners', '/staff', '/manager/operations', '/admin/schedule-proposals'].includes(location.pathname) ? 'live' : new URLSearchParams(location.search).get('mode') === 'demo' ? 'demo' : readLocal('mode', 'live'))
+  const [preference, setPreference] = useState(() => ['/home', '/admin/banners', '/staff', '/manager/operations'].includes(location.pathname) ? 'live' : new URLSearchParams(location.search).get('mode') === 'demo' ? 'demo' : readLocal('mode', 'live'))
   const [mode, setMode] = useState('loading')
   const [loading, setLoading] = useState(true)
   const [connectionError, setConnectionError] = useState('')

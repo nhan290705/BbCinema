@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import QRCode from 'qrcode'
 import { request } from '../api.js'
 import { useCinema } from '../context.jsx'
@@ -175,7 +176,7 @@ function ScanDesk({ desk, date, onDate }) {
 }
 
 function Receipt({ order }) {
-  return <section className="staff-print">
+  return <section className="staff-receipt">
     <CinemaLogo ticket/>
     <h2>{order.film || 'Chi tiết đơn'}</h2>
     <p>{order.start ? `${order.cinema} · ${order.room} · ${datetime(order.start)}` : `${order.cinema} · Mua combo và dịch vụ tại quầy`}</p>
@@ -185,12 +186,35 @@ function Receipt({ order }) {
   </section>
 }
 
-function OrderDesk({ initialCode = '' }) {
+// Ảnh vé PNG cùng mẫu với vé khách tải về và vé gửi email.
+async function ticketImage(code) {
+  const response = await fetch(`${staffBase}/orders/${encodeURIComponent(code)}/ticket.png`,
+    { cache: 'no-store', credentials: 'same-origin' }).catch(() => null)
+  if (!response?.ok) throw new Error((await response?.json().catch(() => null))?.message || 'Không tải được ảnh vé để in. Vui lòng thử lại.')
+  const url = URL.createObjectURL(await response.blob())
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  return url
+}
+
+function OrderDesk({ initialCode = '', printOnOpen = false, onPrintStarted }) {
   const [code, setCode] = useState(initialCode)
   const [order, setOrder] = useState(null)
+  const [ticket, setTicket] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  const printPending = useRef(printOnOpen)
+  useEffect(() => () => { if (ticket) URL.revokeObjectURL(ticket) }, [ticket])
+  const printTicket = async (orderCode) => {
+    const url = await ticketImage(orderCode)
+    flushSync(() => setTicket(url))
+    document.body.classList.add('staff-printing')
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    try { window.print() } finally { document.body.classList.remove('staff-printing') }
+  }
+  // operation 'paid': vừa thanh toán tại quầy, in vé lần đầu (không ghi "In lại vé" vào nhật ký thao tác).
   const lookup = async (value, operation) => {
     const clean = value.trim()
     if (!clean) return
@@ -199,20 +223,27 @@ function OrderDesk({ initialCode = '' }) {
     setStatus('')
     setBusy(true)
     try {
-      const result = await (operation ? send(`${path}/${operation}`) : get(path))
+      const result = await (operation && operation !== 'paid' ? send(`${path}/${operation}`) : get(path))
       setOrder(result)
       if (operation === 'email') setStatus('Đã gửi vé đến email người nhận.')
       if (operation === 'deliver') setStatus('Đã ghi nhận bàn giao bắp và nước.')
-      if (operation === 'print') {
-        document.body.classList.add('staff-printing')
-        requestAnimationFrame(() => { try { window.print() } finally { document.body.classList.remove('staff-printing') } })
+      if ((operation === 'print' || operation === 'paid') && result.payment === 'PAID' && result.tickets.length) {
+        await printTicket(result.code)
+        if (operation === 'paid') setStatus('Đã thanh toán và mở hộp thoại in vé. Nếu chưa in được, bấm "In lại vé".')
       }
     } catch (failure) {
       if (!operation) setOrder(null)
       setError(failure.message)
     } finally { setBusy(false) }
   }
-  useEffect(() => { if (initialCode) lookup(initialCode) }, [initialCode])
+  useEffect(() => {
+    if (!initialCode) return
+    // Chỉ tự in một lần (StrictMode chạy effect hai lần; quay lại tab sau đó không in lại).
+    const print = printPending.current
+    printPending.current = false
+    if (print) onPrintStarted?.()
+    lookup(initialCode, print ? 'paid' : undefined)
+  }, [initialCode])
   return <section className="staff-card">
     <h2>Tra cứu đơn và giao combo</h2>
     <form onSubmit={(event) => { event.preventDefault(); lookup(code) }} className="staff-search">
@@ -221,6 +252,7 @@ function OrderDesk({ initialCode = '' }) {
     </form>
     {renderError(error)}
     {status && <p role="status">{status}</p>}
+    {ticket && <figure className="staff-print"><img src={ticket} alt={`Vé đơn ${order?.code || ''}`}/></figure>}
     {order && <>
       <Receipt order={order}/>
       <h3>Bắp và nước · {labels[order.fnb]}</h3>
@@ -333,7 +365,7 @@ function Counter({ times, selected, onSelect, onOrder }) {
     if (!quote || !await confirm({ title: 'Ghi nhận đã thu tiền mặt?', text: `Xác nhận đã nhận đủ ${money(quote.total)} để phát vé.`, label: 'Đã nhận đủ tiền' })) return
     act(async () => {
       const result = await send(`${base}/cash`, { amount: quote.total, recipient: withEmail ? recipient : null, cart })
-      onOrder(result.order.orderCode)
+      onOrder(result.order.orderCode, true)
     })
   }
   useEffect(() => {
@@ -347,7 +379,7 @@ function Counter({ times, selected, onSelect, onOrder }) {
         if (next.order?.paymentStatus === 'PAID') {
           setPayment(null)
           setQuote(null)
-          onOrder(next.order.orderCode)
+          onOrder(next.order.orderCode, true)
         } else if (next.order?.paymentStatus === 'EXPIRED') {
           setPayment(next.order)
         }
@@ -709,6 +741,7 @@ export function StaffWorkspace() {
   const [date, setDate] = useState(() => dateKey())
   const [selected, setSelected] = useState('')
   const [orderCode, setOrderCode] = useState('')
+  const [printCode, setPrintCode] = useState('')
   const schedule = useData(desk.data && `${staffBase}/showtimes?date=${date}`)
   const tabs = [
     ['overview', 'Tổng quan', 'film'], ['schedule', 'Lịch chiếu', 'calendar'], ['scan', 'Kiểm vé', 'ticket'],
@@ -718,7 +751,8 @@ export function StaffWorkspace() {
   const onTab = (next) => { setTab(next); if (next === 'schedule') schedule.reload() }
   const changeDate = (next) => { setDate(next); setSelected('') }
   const times = schedule.data || []
-  const onOrder = (code) => { setOrderCode(code); onTab('orders') }
+  // Bán vé tại quầy xong (print = true): mở đơn và in vé ngay.
+  const onOrder = (code, print = false) => { setOrderCode(code); setPrintCode(print ? code : ''); onTab('orders') }
   return <OperationsShell title="Nhân viên" desk={desk} navigation={tabs} activeTab={tab} onNavigate={(id) => {
     if (id === 'orders') setOrderCode('')
     onTab(id)
@@ -727,7 +761,8 @@ export function StaffWorkspace() {
     {tab === 'overview' && <StaffHome date={date} onDate={changeDate} times={times} onTab={onTab} onSelect={setSelected}/>}
     {tab === 'schedule' && <Schedule date={date} onDate={changeDate} times={times} onSelect={setSelected} onTab={onTab}/>}
     {tab === 'scan' && <ScanDesk desk={desk.data} date={date} onDate={changeDate}/>}
-    {tab === 'orders' && <OrderDesk key={orderCode} initialCode={orderCode}/>}
+    {tab === 'orders' && <OrderDesk key={orderCode} initialCode={orderCode} printOnOpen={!!orderCode && printCode === orderCode}
+      onPrintStarted={() => setPrintCode('')}/>}
     {tab === 'pos' && <Counter times={times} selected={selected} onSelect={setSelected} onOrder={onOrder}/>}
     {tab === 'service' && <ProductSale onOrder={onOrder}/>}
     {tab === 'reports' && <ReportDesk times={times}/>}

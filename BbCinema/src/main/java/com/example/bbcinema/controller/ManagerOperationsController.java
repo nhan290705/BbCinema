@@ -4,6 +4,8 @@ import com.example.bbcinema.enums.*;
 import com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest;
 import com.example.bbcinema.dto.ShowtimeDtos.ShowtimeResponse;
 import com.example.bbcinema.dto.ShowtimeDtos.StatusRequest;
+import com.example.bbcinema.dto.SeatLayoutDtos.LayoutResponse;
+import com.example.bbcinema.dto.SeatLayoutDtos.SaveLayoutRequest;
 import com.example.bbcinema.service.ManagerOperationsService;
 import com.example.bbcinema.service.ManagerOperationsService.*;
 import jakarta.validation.Valid;
@@ -20,13 +22,13 @@ import java.util.Objects;
 @RestController
 public class ManagerOperationsController {
     private static final String MANAGER = "/api/manager/management";
-    private static final String ADMIN = "/api/admin/schedule-proposals";
     private final ManagerOperationsService service;
 
     public ManagerOperationsController(ManagerOperationsService service) { this.service = service; }
 
+    /** staffId để trống = giữ nhân viên hiện tại. */
     public record ShiftMove(@NotNull LocalDateTime start, @NotNull LocalDateTime end,
-                           @NotBlank @Size(max = 1000) String reason) {}
+                           @NotBlank @Size(max = 1000) String reason, @Positive Long staffId) {}
     public record CloseShift(@NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal opening,
                              @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal actual,
                              @Size(max = 1000) String note) {}
@@ -36,9 +38,12 @@ public class ManagerOperationsController {
     public record RoomCreate(@NotBlank @Size(max = 100) String name, @NotNull @Min(1) @Max(100) Integer rows,
                              @NotNull @Min(1) @Max(100) Integer cols, @NotNull @Positive Integer defaultSeatTypeId) {}
     public record RoomNameInput(@NotBlank @Size(max = 100) String name) {}
-    public record ProposalInput(@NotNull @Positive Long showtimeId, @NotNull LocalDateTime start,
-                                @NotBlank @Size(max = 1000) String reason) {}
-    public record Review(@NotNull Boolean approved, @NotBlank @Size(max = 1000) String note) {}
+    public record RoomCopyInput(@NotBlank @Size(max = 100) String name) {}
+    /** basePrice/format để trống = giữ như cũ; reason bắt buộc khi suất đã có vé (kiểm tra ở service). */
+    public record ShowtimeEdit(@NotNull @Positive Long movieId, @NotNull @Positive Long auditoriumId, @NotNull LocalDateTime startTime,
+                               @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal basePrice,
+                               @Pattern(regexp = "(?i)\\s*(2D|3D)\\s*", message = "Định dạng phim chỉ nhận 2D hoặc 3D") String format,
+                               @Size(max = 1000) String reason) {}
     public record EmployeeCreate(@NotBlank @Size(max = 100) String name, @NotBlank @Email @Size(max = 120) String email,
                                  @NotBlank @Pattern(regexp = "^0[0-9]{9}$") String phone,
                                  @NotBlank @Size(min = 8, max = 72) String password,
@@ -98,6 +103,12 @@ public class ManagerOperationsController {
         return service.createShowtime(auth.getName(), input);
     }
 
+    @PutMapping(MANAGER + "/showtimes/{id}")
+    public ShowtimeResponse editShowtime(Authentication auth, @PathVariable Long id, @Valid @RequestBody ShowtimeEdit input) {
+        return service.editShowtime(auth.getName(), id, input.movieId(), input.auditoriumId(), input.startTime(),
+                input.basePrice(), input.format(), input.reason());
+    }
+
     @PatchMapping(MANAGER + "/showtimes/{id}/status")
     public ShowtimeResponse showtimeStatus(Authentication auth, @PathVariable Long id, @Valid @RequestBody StatusRequest input) {
         return service.updateShowtimeStatus(auth.getName(), id, input.status());
@@ -116,7 +127,7 @@ public class ManagerOperationsController {
 
     @PutMapping(MANAGER + "/shifts/{id}")
     public ShiftDetails move(Authentication auth, @PathVariable Long id, @Valid @RequestBody ShiftMove input) {
-        return service.moveShift(auth.getName(), id, input.start(), input.end(), input.reason());
+        return service.moveShift(auth.getName(), id, input.start(), input.end(), input.reason(), input.staffId());
     }
 
     @PostMapping(MANAGER + "/shifts/{id}/close")
@@ -155,6 +166,20 @@ public class ManagerOperationsController {
     @PutMapping(MANAGER + "/rooms/{id}/details")
     public Room renameRoom(Authentication auth, @PathVariable Long id, @Valid @RequestBody RoomNameInput input) {
         return service.renameRoom(auth.getName(), id, input.name());
+    }
+
+    @GetMapping(MANAGER + "/rooms/{id}/layout")
+    public LayoutResponse layout(Authentication auth, @PathVariable Long id) { return service.roomLayout(auth.getName(), id); }
+
+    @PutMapping(MANAGER + "/rooms/{id}/layout")
+    public LayoutResponse saveLayout(Authentication auth, @PathVariable Long id, @Valid @RequestBody SaveLayoutRequest body) {
+        return service.saveRoomLayout(auth.getName(), id, body);
+    }
+
+    @PostMapping(MANAGER + "/rooms/{id}/copy-layout")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LayoutResponse copyLayout(Authentication auth, @PathVariable Long id, @Valid @RequestBody RoomCopyInput input) {
+        return service.copyRoomLayout(auth.getName(), id, input.name());
     }
 
     @GetMapping(MANAGER + "/maintenance")
@@ -235,24 +260,5 @@ public class ManagerOperationsController {
     public List<Entry> audit(Authentication auth, @RequestParam LocalDate from, @RequestParam LocalDate to,
                               @RequestParam(required = false) String action) {
         return service.audit(auth.getName(), from, to, action);
-    }
-
-    @GetMapping(MANAGER + "/proposals")
-    public List<Proposal> proposals(Authentication auth) { return service.proposals(auth.getName(), false, null); }
-
-    @PostMapping(MANAGER + "/proposals")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Proposal propose(Authentication auth, @Valid @RequestBody ProposalInput input) {
-        return service.propose(auth.getName(), input.showtimeId(), input.start(), input.reason());
-    }
-
-    @GetMapping(ADMIN)
-    public List<Proposal> adminProposals(Authentication auth, @RequestParam(required = false) ApprovalStatus status) {
-        return service.proposals(auth.getName(), true, status);
-    }
-
-    @PostMapping(ADMIN + "/{id}/review")
-    public Proposal review(Authentication auth, @PathVariable Long id, @Valid @RequestBody Review input) {
-        return service.review(auth.getName(), id, input.approved(), input.note());
     }
 }

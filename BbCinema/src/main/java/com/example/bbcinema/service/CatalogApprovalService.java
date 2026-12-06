@@ -73,17 +73,19 @@ public class CatalogApprovalService {
         this.clock = clock;
     }
 
-    /** A manager's proposal waits for an Admin, who either prepares and applies it or rejects it. */
-    public Entry propose(String email, Kind kind, String proposal, ProposedSlot slot) {
+    /**
+     * A manager's proposal waits for an Admin, who either prepares and applies it or rejects it. Showtimes are not
+     * proposed any more: the manager creates them directly in the cinema's schedule (ManagerOperationsService).
+     */
+    public Entry propose(String email, Kind kind, String proposal) {
         if (kind == Kind.ROOM_COPY) throw error(HttpStatus.BAD_REQUEST, "Chọn đề xuất tạo phòng mới");
+        if (kind == Kind.SHOWTIME) {
+            throw error(HttpStatus.BAD_REQUEST, "Quản lý tự tạo suất chiếu ở mục Lịch chiếu, không cần gửi Admin duyệt");
+        }
         User manager = user(email);
         Cinema cinema = StaffScope.require(manager, "MANAGER");
-        if (kind == Kind.SHOWTIME) {
-            if (slot == null) throw error(HttpStatus.BAD_REQUEST, "Chọn phim, phòng và giờ bắt đầu cho suất chiếu");
-            showtimes.checkNewSlot(cinema.getId(), slot.auditoriumId(), slot.movieId(), slot.startTime());
-        }
         ApprovalRequest request = newRequest(manager, cinema, kind, PENDING_APPROVAL);
-        request.setPayloadJson(encode(new Payload(proposal.trim(), kind == Kind.SHOWTIME ? json.valueToTree(slot) : null, null, null, null)));
+        request.setPayloadJson(encode(new Payload(proposal.trim(), null, null, null, null)));
         em.persist(request);
         return entry(request);
     }

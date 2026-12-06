@@ -104,6 +104,7 @@ public class DemoDataService {
                     em.persist(item);
                     return item;
                 });
+        CatalogDataService.defaultImage(product);
         if (em.createQuery("select count(i) from CinemaInventory i where i.cinema = :cinema and i.product = :product", Long.class)
                 .setParameter("cinema", cinema).setParameter("product", product).getSingleResult() == 0) {
             var inventory = new com.example.bbcinema.model.fnb.CinemaInventory();

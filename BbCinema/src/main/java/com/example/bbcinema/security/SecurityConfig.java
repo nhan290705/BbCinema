@@ -38,9 +38,9 @@ public class SecurityConfig {
             .csrf(c -> c.csrfTokenRepository(csrf))
             .requestCache(c -> c.disable())
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/admin/banners", "/admin/schedule-proposals", "/admin-catalog-approvals.html", "/admin-offers.html").hasRole("ADMIN")
+                .requestMatchers("/admin/banners", "/admin-catalog-approvals.html", "/admin-offers.html").hasRole("ADMIN")
                 .requestMatchers("/staff").hasRole("STAFF")
-                .requestMatchers("/manager/operations", "/manager-catalog-approvals.html").hasRole("MANAGER")
+                .requestMatchers("/manager/operations", "/manager-catalog-approvals.html", "/manager-seat-layout.html", "/manager-seat-layout.js").hasRole("MANAGER")
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                     "/", "/login", "/register", "/login.html", "/register.html", "/auth.css", "/auth.js", "/auth-art.svg",
                     "/brand.css", "/images/LogoBb.png", "/catalog-approvals.js", "/catalog-approvals.css",

@@ -15,22 +15,14 @@
 <main class="catalog-workspace">
   <a class="catalog-back" href="/manager/operations">← Vận hành rạp</a>
   <h1>Đề xuất và duyệt nội dung</h1>
-  <p class="catalog-intro">Gửi đề xuất phim, suất chiếu hoặc phòng chiếu cho Admin. Nội dung chỉ có hiệu lực khi Admin duyệt.</p>
+  <p class="catalog-intro">Gửi đề xuất phim hoặc phòng chiếu cho Admin. Nội dung chỉ có hiệu lực khi Admin duyệt. Suất chiếu do Quản lý tự tạo ở mục Lịch chiếu.</p>
   <section class="catalog-box">
     <h2>Gửi đề xuất cho Admin</h2>
     <form id="catalog-propose">
       <label>Loại nội dung<select name="kind" required>
         <option value="MOVIE">Phim mới</option>
-        <option value="SHOWTIME">Suất chiếu mới</option>
         <option value="ROOM">Phòng chiếu mới</option>
       </select></label>
-      <fieldset id="catalog-slot" hidden disabled>
-        <legend>Khung giờ đề xuất</legend>
-        <label>Phim<select name="movieId" required><option value="">Chọn phim</option></select></label>
-        <label>Phòng<select name="auditoriumId" required><option value="">Chọn phòng</option></select></label>
-        <label>Giờ bắt đầu (giờ Việt Nam)<input name="startTime" type="datetime-local" required></label>
-        <p>Mỗi suất cần thêm 15 phút dọn phòng sau khi phim kết thúc.</p>
-      </fieldset>
       <label>Nội dung đề xuất<textarea name="proposal" rows="4" maxlength="2000" required></textarea></label>
       <button type="submit" class="catalog-button">Gửi đề xuất</button>
     </form>

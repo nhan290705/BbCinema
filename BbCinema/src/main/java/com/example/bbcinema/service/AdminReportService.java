@@ -150,7 +150,7 @@ public class AdminReportService {
     private TypedQuery<Object[]> paidQuery(String select, Long cinemaId, LocalDateTime from, LocalDateTime to) {
         TypedQuery<Object[]> query = em.createQuery(select + """
                 where o.paymentStatus = :paid and p.status = 'SUCCESS' and p.paidAt >= :from and p.paidAt < :to
-                  and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                  and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 """ + (cinemaId == null ? "" : " and o.cinema.id = :cinema"), Object[].class)
                 .setParameter("paid", PaymentStatus.PAID).setParameter("from", from).setParameter("to", to);
         if (cinemaId != null) query.setParameter("cinema", cinemaId);

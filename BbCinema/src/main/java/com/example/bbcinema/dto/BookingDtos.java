@@ -57,7 +57,7 @@ public final class BookingDtos {
         public int requestedPoints() { return points == null ? 0 : points; }
     }
     public record CheckoutInput(@NotNull @Valid Recipient recipient, @Valid CartInput cart) {}
-    public record MenuItem(Long id, String name, String category, BigDecimal price, int stock) {}
+    public record MenuItem(Long id, String name, String category, BigDecimal price, int stock, String imageUrl) {}
     public record ProductLine(Long id, String name, int quantity, BigDecimal unitPrice, BigDecimal total) {}
     public record Quote(BigDecimal ticketSubtotal, BigDecimal comboSubtotal, BigDecimal discount, BigDecimal total,
                         List<ProductLine> products, int pointsUsed, BigDecimal pointsDiscount) {

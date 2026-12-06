@@ -137,13 +137,14 @@ public class ShowtimeManagementService {
         return response(showtime, savePrices(showtime, body.prices(), types, existing));
     }
 
+    /** Dời giờ suất đã có vé (cùng phòng, cùng phim): Quản lý rạp làm trực tiếp, khách nhận thông báo đổi giờ. */
     @Transactional
-    public void applyApprovedReschedule(Long id, Long cinemaId, LocalDateTime expected, LocalDateTime start) {
+    public ShowtimeResponse reschedule(Long id, Long cinemaId, LocalDateTime expected, LocalDateTime start) {
         long roomId = auditoriumId(id);
         Auditorium room = lockRoom(roomId);
         Showtime showtime = lockedShowtime(id, roomId);
         if (!room.getCinema().getId().equals(cinemaId) || !showtime.getStartTime().equals(expected)) {
-            throw conflict("Suất chiếu đã thay đổi. Hãy gửi đề xuất mới");
+            throw conflict("Suất chiếu vừa được thay đổi; vui lòng tải lại");
         }
         if (!showtime.getStartTime().isAfter(now()) ||
                 (showtime.getStatus() != ShowtimeStatus.SCHEDULED && showtime.getStatus() != ShowtimeStatus.OPEN_FOR_SALE)) {
@@ -157,6 +158,7 @@ public class ShowtimeManagementService {
         showtime.setEndTime(end);
         showtimes.save(showtime);
         events.publishEvent(new CustomerNotice(id, "Suất chiếu đã đổi giờ sang " + start.toString().replace('T', ' ')));
+        return response(showtime, priceRows(id));
     }
 
     @Transactional
@@ -271,11 +273,6 @@ public class ShowtimeManagementService {
         requireNoOverlap(room.getId(), start, endTime(film, start), 0L);
     }
 
-    void checkRescheduleSlot(Showtime showtime, LocalDateTime start) {
-        requireFuture(start);
-        requireNoOverlap(showtime.getAuditorium().getId(), start, endTime(showtime.getMovie(), start), showtime.getId());
-    }
-
     private void requireNoOverlap(Long roomId, LocalDateTime start, LocalDateTime end, Long excludeId) {
         if (showtimes.hasOverlap(roomId, start.minusMinutes(CLEANING_MINUTES), end.plusMinutes(CLEANING_MINUTES), excludeId)) {
             throw conflict("Trùng lịch phòng chiếu hoặc không đủ 15 phút dọn phòng giữa hai suất. Hãy chọn giờ hoặc phòng khác.");
@@ -283,8 +280,13 @@ public class ShowtimeManagementService {
     }
     private RefundService refundService() { return refunds == null ? null : refunds.getIfAvailable(); }
 
+    /** Suất đã có vé hoặc ghế đang được giữ. */
+    public boolean hasBookings(Long id) {
+        return tickets.existsByShowtimeId(id) || holds.existsByShowtimeIdAndStatusAndExpiresAtAfter(id, HoldStatus.HOLDING, now());
+    }
+
     private void requireNoBookings(Long id) {
-        if (tickets.existsByShowtimeId(id) || holds.existsByShowtimeIdAndStatusAndExpiresAtAfter(id, HoldStatus.HOLDING, now())) {
+        if (hasBookings(id)) {
             throw conflict("Suất đã có vé hoặc ghế đang giữ; cần xử lý đặt vé trước khi sửa/hủy");
         }
     }

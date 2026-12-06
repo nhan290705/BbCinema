@@ -10,7 +10,7 @@ import { BannerAdmin } from './components/admin.jsx'
 import { Connection, InfoPage, OfferModal, Offers } from './components/info.jsx'
 import { Empty, Loading } from './components/ui.jsx'
 import { StaffWorkspace } from './components/staff.jsx'
-import { AdminScheduleProposals, ManagerWorkspace } from './components/manager.jsx'
+import { ManagerWorkspace } from './components/manager.jsx'
 import './App.css'
 import './customer-mint.css'
 
@@ -25,7 +25,7 @@ function CinemaApp() {
   }, [loading, authRoute, authDestination])
   useEffect(() => {
     const names = { '/': 'Phim hay. Cảm xúc thật.', '/movies': 'Phim đang chiếu', '/movies/coming-soon': 'Phim sắp chiếu', '/showtimes': 'Lịch chiếu', '/cinemas': 'Hệ thống rạp', '/offers': 'Ưu đãi', '/login': 'Đăng nhập', '/register': 'Đăng ký', '/tickets': 'Vé của tôi', '/account': 'Tài khoản', '/admin/banners': 'Quản lý banner' }
-    if (['/admin/banners', '/admin/schedule-proposals', '/manager/operations'].includes(location.pathname)) return
+    if (['/admin/banners', '/manager/operations'].includes(location.pathname)) return
     if (location.pathname === '/staff') { document.title = 'Trang nhân viên | BB Cinema'; return }
     if (location.pathname === '/manager/operations') { document.title = 'Điều phối nhân viên | BB Cinema'; return }
     document.title = `${names[route] || 'Trải nghiệm điện ảnh'} | BB Cinema`
@@ -39,7 +39,6 @@ function CinemaApp() {
   }
   if (location.pathname === '/staff') return <StaffWorkspace/>
   if (location.pathname === '/manager/operations') return <ManagerWorkspace/>
-  if (location.pathname === '/admin/schedule-proposals') return <AdminScheduleProposals/>
   if (route === '/admin/banners' && mode === 'live') {
     return <main className="container page-content"><Empty title="Quản lý banner trang chủ"
       action={<a className="button button-primary" href={user?.role === 'ADMIN' ? '/admin/banners' : '/login'}>

@@ -20,9 +20,9 @@ nhân sự vận hành của chuỗi rạp này.
 2. Không bao giờ bán trùng một ghế, kể cả khi nhiều người bấm giữ cùng một ghế cùng lúc.
 3. Nhân viên có công cụ tại quầy: bán vé và bắp nước, soát vé bằng mã QR, giao combo, báo sự cố, nhận và bàn giao ca.
 4. Quản lý điều hành rạp mình phụ trách: nhân viên, ca làm, chốt tiền, hoàn tiền, kho bắp nước, phòng và ghế, sự cố, bảo trì, báo cáo.
-   Quản lý tự tạo suất chiếu, mở bán và hủy suất tại rạp mình; còn đổi giờ suất chiếu hoặc thêm phim, phòng, suất mới thì gửi đề xuất để Admin duyệt.
+   Quản lý tự tạo, sửa, dời, mở bán và hủy suất chiếu tại rạp mình mà không cần Admin duyệt; chỉ khi cần thêm phim hoặc phòng chiếu mới thì gửi đề xuất để Admin duyệt.
 5. Admin quản lý dữ liệu dùng chung của cả chuỗi: phim, thể loại, rạp, phòng, sơ đồ ghế, suất chiếu, giá vé, combo, voucher,
-   banner, tạo tài khoản nhân sự, duyệt đề xuất của Quản lý, đồng thời xem báo cáo doanh thu và tỷ lệ lấp đầy.
+   banner, tạo tài khoản nhân sự, duyệt đề xuất phim, phòng chiếu của Quản lý, đồng thời xem báo cáo doanh thu và tỷ lệ lấp đầy.
 6. Mã nguồn rõ ràng, có kiểm thử tự động, có tài liệu API (Swagger) và dễ cài đặt để demo.
 
 ## 1.3. Phạm vi
@@ -33,11 +33,11 @@ nhân sự vận hành của chuỗi rạp này.
 | --- | --- |
 | Tài khoản | Đăng ký, đăng nhập theo phiên, quên mật khẩu bằng OTP (có chế độ demo khi chưa cấu hình SMTP), hồ sơ cá nhân, đổi mật khẩu, thông báo |
 | Danh mục công khai | Phim đang chiếu/sắp chiếu (trailer, độ tuổi), rạp, lịch chiếu của từng phim theo rạp và ngày, trang ưu đãi (thẻ giới thiệu cố định), banner trang chủ, ô "Mua vé nhanh" |
-| Đặt vé trực tuyến | Phiên đặt vé, sơ đồ ghế (thường/VIP/đôi, lối đi, ghế đã bán/đang giữ), giữ ghế có đếm ngược, bắp nước, voucher, điểm thành viên, thanh toán QR mô phỏng, vé điện tử (ảnh PNG có mã QR, gửi email), hủy vé theo thời gian |
+| Đặt vé trực tuyến | Phiên đặt vé, sơ đồ ghế (thường/VIP/đôi, lối đi, ghế đã bán/đang giữ), giữ ghế có đếm ngược, bắp nước (thực đơn có ảnh từng món), voucher, điểm thành viên, thanh toán QR mô phỏng, vé điện tử (ảnh PNG có mã QR, gửi email), hủy vé theo thời gian |
 | Thành viên | Hạng thành viên, tích điểm khi thanh toán, dùng điểm để giảm giá, lịch sử điểm |
 | Tại quầy (Nhân viên) | Bán vé và bắp nước (tiền mặt hoặc QR), soát vé bằng QR/mã vé, giao combo, in/gửi lại vé, báo sự cố, nhận và bàn giao ca |
-| Điều hành rạp (Quản lý) | Nhân viên, lịch chiếu của rạp (tạo suất, mở bán, hủy), ca làm, chốt tiền quầy, hoàn tiền đơn, kho sản phẩm, phòng và ghế, sự cố, bảo trì, báo cáo và xuất CSV, nhật ký thao tác, đề xuất đổi giờ suất chiếu và nội dung mới |
-| Quản trị (Admin) | Phim và thể loại (tải poster), rạp/phòng/sơ đồ ghế, loại ghế và phụ thu, suất chiếu (chặn trùng phòng, 15 phút dọn phòng), giá vé theo loại ghế và bảng giá gợi ý, combo/voucher, banner, tạo tài khoản nhân sự, duyệt đề xuất, báo cáo doanh thu |
+| Điều hành rạp (Quản lý) | Nhân viên, lịch chiếu của rạp (lịch theo ngày từng phòng: tạo suất, kéo để dời giờ/đổi phòng, sửa suất, mở bán, hủy), phân ca theo ngày (kéo để dời ca hoặc giao cho nhân viên khác), chốt tiền quầy, hoàn tiền đơn, kho sản phẩm, phòng và sơ đồ ghế, sự cố, bảo trì, báo cáo và xuất CSV, nhật ký thao tác, đề xuất phim/phòng chiếu mới |
+| Quản trị (Admin) | Phim và thể loại (tải poster), rạp/phòng/sơ đồ ghế, loại ghế và phụ thu, suất chiếu (chặn trùng phòng, 15 phút dọn phòng), giá vé theo loại ghế và bảng giá gợi ý, combo (kèm ảnh)/voucher, banner, tạo tài khoản nhân sự, duyệt đề xuất phim/phòng, báo cáo doanh thu |
 
 **Ngoài phạm vi**
 
@@ -54,8 +54,8 @@ nhân sự vận hành của chuỗi rạp này.
 | Khách vãng lai | Chưa đăng nhập. Xem phim, lịch chiếu, rạp, ưu đãi. Khi bấm đặt vé thì được mời đăng nhập | `/home` (React) |
 | Khách hàng (CUSTOMER) | Đã có tài khoản. Đặt vé, thanh toán, xem/hủy vé, tích và dùng điểm | `/home` (React) |
 | Nhân viên (STAFF) | Làm việc tại một rạp được gán. Bán vé tại quầy, soát vé, giao combo, ca làm | `/staff` (React) |
-| Quản lý (MANAGER) | Điều hành một rạp được gán. Gửi đề xuất lên Admin | `/manager/operations` (React) |
-| Quản trị viên (ADMIN) | Quản lý toàn chuỗi | Các trang HTML tĩnh (`/admin.html`…) và hai trang React `/admin/banners`, `/admin/schedule-proposals` |
+| Quản lý (MANAGER) | Điều hành một rạp được gán. Gửi đề xuất phim, phòng chiếu mới lên Admin | `/manager/operations` (React), trang sơ đồ ghế `/manager-seat-layout.html` |
+| Quản trị viên (ADMIN) | Quản lý toàn chuỗi | Các trang HTML tĩnh (`/admin.html`…) và trang React `/admin/banners` |
 
 ## 1.5. So sánh ngắn với website các rạp thực tế (CGV, Beta)
 

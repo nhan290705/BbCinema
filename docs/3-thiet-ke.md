@@ -6,17 +6,19 @@ Hệ thống là **một ứng dụng Spring Boot duy nhất** (kiến trúc ngu
 hai loại giao diện:
 
 - **Giao diện React 19 + Vite** (`frontend/`). Bản build được chép vào `static/customer` và phục vụ tại `/home`, `/staff`,
-  `/manager/operations`, `/admin/banners`, `/admin/schedule-proposals`. Đây là giao diện của khách hàng, nhân viên, quản lý,
-  cùng hai màn hình của Admin: quản lý banner và duyệt đề xuất đổi giờ suất chiếu.
+  `/manager/operations`, `/admin/banners`. Đây là giao diện của khách hàng, nhân viên, quản lý,
+  cùng màn hình quản lý banner của Admin.
 - **Các trang quản trị HTML/CSS/JS tĩnh** (`static/*.html`) cho Admin, cùng trang đăng nhập/đăng ký và trang thanh toán mô phỏng.
+  Trang sơ đồ ghế của Quản lý (`/manager-seat-layout.html`) cũng là trang tĩnh, dùng chung trình thiết kế sơ đồ ghế
+  (`seat-layout-editor.js`) với Admin nhưng gọi API của Quản lý.
 
 Hai loại giao diện đều gọi cùng một REST API, dùng chung phiên đăng nhập (cookie `JSESSIONID`) và CSRF token.
 
 ```mermaid
 flowchart LR
     subgraph Client["Trình duyệt"]
-        R["Giao diện React<br/>/home · /staff · /manager/operations<br/>/admin/banners · /admin/schedule-proposals"]
-        H["Trang Admin HTML tĩnh<br/>/admin.html · /showtime-management.html …"]
+        R["Giao diện React<br/>/home · /staff · /manager/operations<br/>/admin/banners"]
+        H["Trang HTML tĩnh<br/>/admin.html · /showtime-management.html …<br/>/manager-seat-layout.html"]
         P["Trang thanh toán mô phỏng<br/>/pay/demo/{token}"]
     end
     subgraph App["Ứng dụng Spring Boot (cổng 8080)"]
@@ -46,7 +48,7 @@ flowchart LR
 | Gói | Số lớp | Vai trò |
 | --- | --- | --- |
 | `controller` | 31 | Nhận HTTP request, kiểm tra dữ liệu vào (`@Valid`), gọi service. `ApiExceptionHandler` đổi lỗi thành JSON `{"message": "..."}` tiếng Việt |
-| `service` | 30 | Nghiệp vụ: đặt vé, giá vé, hoàn tiền, điểm thành viên, vận hành quầy, điều hành rạp, báo cáo… Quản lý giao dịch (`@Transactional`) và khóa dòng |
+| `service` | 31 | Nghiệp vụ: đặt vé, giá vé, hoàn tiền, điểm thành viên, vận hành quầy, điều hành rạp, báo cáo… Quản lý giao dịch (`@Transactional`) và khóa dòng |
 | `repository` | 29 | Interface Spring Data JPA, gồm truy vấn khóa `SELECT … FOR UPDATE` (`findByIdForUpdate`) |
 | `model` | 6 nhóm | Entity JPA ánh xạ 31 bảng: `user`, `cinema`, `movie`, `booking`, `fnb`, `management` |
 | `dto` | 10 | Bản ghi (record) request/response của API |
@@ -72,7 +74,9 @@ flowchart LR
   2. Bảng `tickets` có `UNIQUE(showtime_id, seat_id)`.
   3. Chỉ mục duy nhất có điều kiện `ux_seat_holds_active_seat` bảo đảm mỗi ghế chỉ có một lượt giữ `HOLDING`.
 - **Dữ liệu mẫu**: các `Initializer` chạy khi khởi động và chỉ thêm phần còn thiếu theo khóa tự nhiên, nên chạy lại không bị
-  nhân đôi dữ liệu.
+  nhân đôi dữ liệu. `SampleActivityService` thêm dữ liệu hoạt động: Quản lý, nhân viên, ca làm, khách hàng mẫu và đơn đã thanh toán.
+  Dữ liệu này được ghi theo đúng quy tắc của ứng dụng: giá vé lấy từ `showtime_prices`, tiền mặt khớp sổ ca, điểm và hạng tính bằng
+  `LoyaltyService`, đơn hoàn có vé bị xóa và giao dịch âm. Lần chạy sau chỉ thêm đơn mới hơn lần trước, không sửa dòng đã có.
 - **Giá vé**: giá cuối cùng của từng loại ghế được lưu trong `showtime_prices` khi tạo suất. `TicketPricing` chỉ gợi ý giá theo
   bảng giá, nên đổi bảng giá không làm thay đổi giá của vé đã bán.
 
@@ -1165,7 +1169,8 @@ Ràng buộc/chỉ mục trên nhiều cột: chỉ mục `idx1f6ew24lmp8f2waxas
 
 #### 3.4.30. Bảng `approval_requests` – Đề xuất chờ duyệt
 
-Đề xuất của Quản lý gửi Admin (lịch chiếu, nội dung danh mục).
+Đề xuất của Quản lý gửi Admin: phim hoặc phòng chiếu mới. Quản lý không còn gửi đề xuất suất chiếu hay đổi giờ (tự làm ở mục Lịch chiếu);
+Admin vẫn xử lý được các đề xuất suất chiếu cũ còn chờ duyệt.
 
 | Cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 | --- | --- | --- | --- |
@@ -1464,7 +1469,7 @@ Quy ước: **Công khai** = không cần đăng nhập; **Đăng nhập** = m�
 | DELETE | `/api/booking-sessions/{id}/seats` | CUSTOMER | Bỏ chọn, nhả ghế |
 | POST | `/api/booking-sessions/{id}/checkout` | CUSTOMER | Tạo đơn chờ thanh toán |
 | DELETE | `/api/booking-sessions/{id}` | CUSTOMER | Hủy phiên / đơn chưa thanh toán |
-| GET | `/api/customer/cinemas/{cinemaId}/menu` | CUSTOMER | Thực đơn bắp nước của rạp |
+| GET | `/api/customer/cinemas/{cinemaId}/menu` | CUSTOMER | Thực đơn bắp nước của rạp (kèm địa chỉ ảnh từng món) |
 | POST | `/api/customer/booking-sessions/{id}/quote` | CUSTOMER | Tạm tính tiền (vé, combo, voucher, điểm) |
 | GET | `/api/customer/orders` | CUSTOMER | Danh sách đơn (10/trang) |
 | GET | `/api/customer/orders/{code}` | CUSTOMER | Chi tiết đơn, thông tin hoàn tiền dự kiến |
@@ -1485,6 +1490,7 @@ Tiền tố `/api/staff/operations` trừ dòng đầu.
 | GET | `/showtimes?date` | Suất chiếu trong ngày của rạp |
 | POST | `/tickets/preview`, `/tickets/check-in` | Xem trước / xác nhận soát vé |
 | GET | `/orders/{code}` | Tra cứu đơn |
+| GET | `/orders/{code}/ticket.png` | Ảnh vé PNG để in tại quầy, cùng mẫu với vé online (đơn đã thanh toán của rạp mình) |
 | POST | `/orders/{code}/deliver`, `/orders/{code}/print`, `/orders/{code}/email` | Giao combo, in lại vé, gửi lại vé |
 | GET / POST | `/incidents` | Xem / báo sự cố |
 | GET | `/handoff?shiftId` | Thông tin bàn giao ca |
@@ -1508,11 +1514,11 @@ Tiền tố `/api/manager/management` trừ khi ghi khác.
 | GET | `/employees/{id}/activity` | Hoạt động của nhân viên |
 | GET | `/schedule`, `/schedule/options` | Lịch chiếu 7 ngày kèm cảnh báo, dữ liệu chọn |
 | POST | `/showtimes` | Tạo suất chiếu (đã lên lịch) |
+| PUT | `/showtimes/{id}` | Sửa / dời suất (đã có vé: chỉ dời giờ trong cùng phòng, cần `reason`) |
 | PATCH | `/showtimes/{id}/status` | Mở bán / hủy suất |
-| GET / POST | `/proposals` | Đề xuất đổi giờ suất chiếu |
 | GET | `/checks` | Lượt soát vé |
 | GET | `/shifts` | Danh sách ca |
-| PUT | `/shifts/{id}` | Dời ca |
+| PUT | `/shifts/{id}` | Dời ca, giao ca cho nhân viên khác (`staffId`), cần `reason` |
 | POST | `/shifts/{id}/close`, `/shifts/{id}/absence` | Chốt tiền ca, đánh dấu vắng |
 | GET / POST | `/api/manager/operations/shifts` | Danh sách ca / phân ca |
 | GET | `/api/manager/operations/staff` | Nhân viên đang hoạt động (để phân ca) |
@@ -1522,6 +1528,8 @@ Tiền tố `/api/manager/management` trừ khi ghi khác.
 | GET | `/deliveries?served` | Danh sách giao combo |
 | GET / POST | `/rooms` | Danh sách / tạo phòng |
 | PUT | `/rooms/{id}/details`, `/rooms/{id}` | Đổi tên phòng, đổi trạng thái phòng |
+| GET / PUT | `/rooms/{id}/layout` | Trình thiết kế sơ đồ ghế cho phòng của rạp mình (có kiểm tra phiên bản) |
+| POST | `/rooms/{id}/copy-layout` | Nhân bản sơ đồ sang phòng mới của rạp |
 | GET | `/rooms/{id}/seats`, `/seats/{id}/impact` | Ghế của phòng, ảnh hưởng khi đổi tình trạng ghế |
 | PUT | `/seats/{id}` | Đổi tình trạng ghế |
 | GET | `/api/manager/operations/incidents?open` | Sự cố của rạp |
@@ -1529,7 +1537,7 @@ Tiền tố `/api/manager/management` trừ khi ghi khác.
 | GET / POST / PUT | `/maintenance`, `/maintenance/{id}` | Yêu cầu bảo trì |
 | GET | `/report`, `/report/options`, `/report/counter-revenue`, `/report.csv` | Báo cáo, doanh thu quầy, xuất CSV |
 | GET | `/audit` | Nhật ký thao tác |
-| GET / POST | `/api/manager/catalog-approvals` | Đề xuất nội dung (phim, phòng, suất) |
+| GET / POST | `/api/manager/catalog-approvals` | Đề xuất phim, phòng chiếu mới |
 | GET | `/api/manager/pricing/quote` | Giá gợi ý theo bảng giá |
 
 ### 3.7.6. Admin (vai trò ADMIN)
@@ -1556,18 +1564,16 @@ Tiền tố `/api/manager/management` trừ khi ghi khác.
 | PATCH | `/api/auditoriums/{id}/seats/{seatId}/status` | Đổi tình trạng ghế |
 | GET / PUT | `/api/admin/auditoriums/{id}/layout` | Trình thiết kế sơ đồ ghế (có kiểm tra phiên bản) |
 | POST | `/api/admin/auditoriums/{id}/copy-layout` | Sao chép sơ đồ sang phòng mới |
-| GET / POST | `/api/admin/showtimes` | Danh sách / tạo suất chiếu (`?proposalId` để duyệt đề xuất) |
+| GET / POST | `/api/admin/showtimes` | Danh sách / tạo suất chiếu (`?proposalId` để duyệt đề xuất suất chiếu cũ còn chờ) |
 | GET / PUT | `/api/admin/showtimes/{id}` | Chi tiết / sửa suất chiếu |
 | PATCH | `/api/admin/showtimes/{id}/status` | Đổi trạng thái suất chiếu |
 | GET | `/api/admin/pricing/quote` | Giá gợi ý theo bảng giá |
-| GET / POST | `/api/admin/offers/products` | Sản phẩm bắp nước/combo |
-| PUT | `/api/admin/offers/products/{id}` | Sửa sản phẩm |
+| GET / POST | `/api/admin/offers/products` | Sản phẩm bắp nước/combo (JSON hoặc multipart kèm ảnh) |
+| PUT | `/api/admin/offers/products/{id}` | Sửa sản phẩm (JSON hoặc multipart kèm ảnh) |
 | GET / POST | `/api/admin/offers/vouchers` | Voucher |
 | GET / POST | `/api/admin/banners` | Banner (JSON hoặc multipart kèm ảnh) |
 | PUT / DELETE | `/api/admin/banners/{id}` | Sửa / xóa banner |
 | PUT | `/api/admin/banners/order` | Sắp xếp banner |
 | GET | `/api/admin/catalog-approvals` | Danh sách đề xuất nội dung (chờ duyệt xếp trước, kèm lịch sử, tối đa 200) |
 | POST | `/api/admin/catalog-approvals/{id}/reject` | Từ chối đề xuất nội dung |
-| GET | `/api/admin/schedule-proposals?status` | Đề xuất đổi giờ suất chiếu |
-| POST | `/api/admin/schedule-proposals/{id}/review` | Duyệt / từ chối đề xuất đổi giờ |
 

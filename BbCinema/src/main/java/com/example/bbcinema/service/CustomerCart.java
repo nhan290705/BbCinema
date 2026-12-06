@@ -39,7 +39,8 @@ public class CustomerCart {
     List<MenuItem> menu(Long cinemaId) {
         return stock.findByCinemaIdOrderByProductId(cinemaId).stream().filter(CustomerCart::onSale)
                 .map(i -> new MenuItem(i.getProduct().getId(), i.getProduct().getName(),
-                        i.getProduct().getCategory().name(), i.getProduct().getPrice(), i.getStockQuantity())).toList();
+                        i.getProduct().getCategory().name(), i.getProduct().getPrice(), i.getStockQuantity(),
+                        i.getProduct().getImageUrl())).toList();
     }
 
     record Selection(Quote quote, Promotion promotion, List<CinemaInventory> inventory) {}

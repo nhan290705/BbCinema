@@ -22,6 +22,6 @@ public class AuthPageController {
     @GetMapping("/manager-catalog-approvals.html")
     public String managerApprovals() { return "redirect:/manager/operations#approvals"; }
 
-    @GetMapping({"/staff", "/admin/banners", "/manager/operations", "/admin/schedule-proposals"})
+    @GetMapping({"/staff", "/admin/banners", "/manager/operations"})
     public String frontend() { return "forward:/customer/index.html"; }
 }

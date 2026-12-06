@@ -14,6 +14,8 @@
 --
 -- Khi chạy app, bộ khởi tạo tự thêm phần còn thiếu theo khóa tự nhiên (không nhân đôi dữ liệu) và
 -- tạo lịch chiếu cho tuần hiện tại – nên file này chủ yếu để nộp/tham khảo hoặc nạp tay không cần app.
+-- File KHÔNG chứa dữ liệu hoạt động mẫu (Quản lý/nhân viên mẫu, ca làm, khách hàng khachmau…, đơn bán 30 ngày):
+-- phần đó phụ thuộc ngày chạy nên SampleActivityService tự thêm khi app khởi động (tắt: BBCINEMA_SAMPLE_ACTIVITY=false).
 -- =====================================================================================
 
 --
@@ -865,21 +867,21 @@ INSERT INTO public.showtimes VALUES
 --
 
 INSERT INTO public.products VALUES
-	(false, 55000.00, 1, 'POPCORN', 'ACTIVE', 'BB-POP-BUTTER-M', 'Bắp rang bơ (vừa)', NULL),
-	(false, 65000.00, 2, 'POPCORN', 'ACTIVE', 'BB-POP-BUTTER-L', 'Bắp rang bơ (lớn)', NULL),
-	(false, 75000.00, 3, 'POPCORN', 'ACTIVE', 'BB-POP-CHEESE-L', 'Bắp phô mai (lớn)', NULL),
-	(false, 75000.00, 4, 'POPCORN', 'ACTIVE', 'BB-POP-CARAMEL-L', 'Bắp caramel (lớn)', NULL),
-	(false, 35000.00, 5, 'DRINK', 'ACTIVE', 'BB-DRINK-COKE-L', 'Coca-Cola (lớn)', NULL),
-	(false, 35000.00, 6, 'DRINK', 'ACTIVE', 'BB-DRINK-SPRITE-L', 'Sprite (lớn)', NULL),
-	(false, 45000.00, 7, 'DRINK', 'ACTIVE', 'BB-DRINK-PEACH-TEA', 'Trà đào cam sả', NULL),
-	(false, 20000.00, 8, 'DRINK', 'ACTIVE', 'BB-DRINK-WATER', 'Nước suối', NULL),
-	(false, 59000.00, 9, 'SNACK', 'ACTIVE', 'BB-SNACK-NACHOS', 'Nachos sốt phô mai', NULL),
-	(false, 39000.00, 10, 'SNACK', 'ACTIVE', 'BB-SNACK-SAUSAGE', 'Xúc xích nướng', NULL),
-	(false, 45000.00, 11, 'SNACK', 'ACTIVE', 'BB-SNACK-FRIES', 'Khoai tây chiên', NULL),
-	(true, 89000.00, 12, 'COMBO', 'ACTIVE', 'BB-COMBO-SOLO', 'Combo Solo (1 bắp lớn + 1 Coca-Cola lớn)', NULL),
-	(true, 109000.00, 13, 'COMBO', 'ACTIVE', 'BB-COMBO-COUPLE', 'Combo Couple (1 bắp lớn + 2 Coca-Cola lớn)', NULL),
-	(true, 105000.00, 14, 'COMBO', 'ACTIVE', 'BB-COMBO-CHEESE', 'Combo Phô Mai (1 bắp phô mai + 1 trà đào)', NULL),
-	(true, 229000.00, 15, 'COMBO', 'ACTIVE', 'BB-COMBO-FAMILY', 'Combo Gia Đình (2 bắp lớn + 4 nước + 1 khoai tây)', NULL);
+	(false, 55000.00, 1, 'POPCORN', 'ACTIVE', 'BB-POP-BUTTER-M', 'Bắp rang bơ (vừa)', '/images/fnb/bap-bo-vua.jpg'),
+	(false, 65000.00, 2, 'POPCORN', 'ACTIVE', 'BB-POP-BUTTER-L', 'Bắp rang bơ (lớn)', '/images/fnb/bap-bo-lon.jpg'),
+	(false, 75000.00, 3, 'POPCORN', 'ACTIVE', 'BB-POP-CHEESE-L', 'Bắp phô mai (lớn)', '/images/fnb/bap-pho-mai.jpg'),
+	(false, 75000.00, 4, 'POPCORN', 'ACTIVE', 'BB-POP-CARAMEL-L', 'Bắp caramel (lớn)', '/images/fnb/bap-caramel.jpg'),
+	(false, 35000.00, 5, 'DRINK', 'ACTIVE', 'BB-DRINK-COKE-L', 'Coca-Cola (lớn)', '/images/fnb/coca-cola.jpg'),
+	(false, 35000.00, 6, 'DRINK', 'ACTIVE', 'BB-DRINK-SPRITE-L', 'Sprite (lớn)', '/images/fnb/sprite.jpg'),
+	(false, 45000.00, 7, 'DRINK', 'ACTIVE', 'BB-DRINK-PEACH-TEA', 'Trà đào cam sả', '/images/fnb/tra-dao.jpg'),
+	(false, 20000.00, 8, 'DRINK', 'ACTIVE', 'BB-DRINK-WATER', 'Nước suối', '/images/fnb/nuoc-suoi.jpg'),
+	(false, 59000.00, 9, 'SNACK', 'DISCONTINUED', 'BB-SNACK-NACHOS', 'Nachos sốt phô mai', '/images/fnb/nachos.jpg'),
+	(false, 39000.00, 10, 'SNACK', 'DISCONTINUED', 'BB-SNACK-SAUSAGE', 'Xúc xích nướng', '/images/fnb/xuc-xich.jpg'),
+	(false, 45000.00, 11, 'SNACK', 'DISCONTINUED', 'BB-SNACK-FRIES', 'Khoai tây chiên', '/images/fnb/khoai-tay.jpg'),
+	(true, 89000.00, 12, 'COMBO', 'ACTIVE', 'BB-COMBO-SOLO', 'Combo Solo (1 bắp lớn + 1 Coca-Cola lớn)', '/images/fnb/combo-solo.jpg'),
+	(true, 109000.00, 13, 'COMBO', 'ACTIVE', 'BB-COMBO-COUPLE', 'Combo Couple (1 bắp lớn + 2 Coca-Cola lớn)', '/images/fnb/combo-couple.jpg'),
+	(true, 105000.00, 14, 'COMBO', 'ACTIVE', 'BB-COMBO-CHEESE', 'Combo Phô Mai (1 bắp phô mai + 1 trà đào)', '/images/fnb/combo-pho-mai.jpg'),
+	(true, 229000.00, 15, 'COMBO', 'ACTIVE', 'BB-COMBO-FAMILY', 'Combo Gia Đình (2 bắp lớn + 4 nước)', '/images/fnb/combo-gia-dinh.jpg');
 
 
 --
@@ -991,8 +993,7 @@ INSERT INTO public.combo_items VALUES
 	(1, 7, 14),
 	(1, 3, 14),
 	(4, 5, 15),
-	(2, 2, 15),
-	(1, 11, 15);
+	(2, 2, 15);
 
 
 --

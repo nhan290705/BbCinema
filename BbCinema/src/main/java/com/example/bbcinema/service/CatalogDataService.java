@@ -131,8 +131,38 @@ public class CatalogDataService {
                     Map.of("BB-POP-BUTTER-L", 1, "BB-DRINK-COKE-L", 2)),
             new Item("BB-COMBO-CHEESE", "Combo Phô Mai (1 bắp phô mai + 1 trà đào)", ProductCategory.COMBO, 105000,
                     Map.of("BB-POP-CHEESE-L", 1, "BB-DRINK-PEACH-TEA", 1)),
-            new Item("BB-COMBO-FAMILY", "Combo Gia Đình (2 bắp lớn + 4 nước + 1 khoai tây)", ProductCategory.COMBO, 229000,
-                    Map.of("BB-POP-BUTTER-L", 2, "BB-DRINK-COKE-L", 4, "BB-SNACK-FRIES", 1)));
+            new Item("BB-COMBO-FAMILY", "Combo Gia Đình (2 bắp lớn + 4 nước)", ProductCategory.COMBO, 229000,
+                    Map.of("BB-POP-BUTTER-L", 2, "BB-DRINK-COKE-L", 4)));
+
+    /** Photos of the seeded snacks (static/images/fnb, from Unsplash; sources in NGUON-ANH.txt there). */
+    static final Map<String, String> MENU_IMAGES = Map.ofEntries(
+            Map.entry("BB-POP-BUTTER-M", "/images/fnb/bap-bo-vua.jpg"),
+            Map.entry("BB-POP-BUTTER-L", "/images/fnb/bap-bo-lon.jpg"),
+            Map.entry("BB-POP-CHEESE-L", "/images/fnb/bap-pho-mai.jpg"),
+            Map.entry("BB-POP-CARAMEL-L", "/images/fnb/bap-caramel.jpg"),
+            Map.entry("BB-DRINK-COKE-L", "/images/fnb/coca-cola.jpg"),
+            Map.entry("BB-DRINK-SPRITE-L", "/images/fnb/sprite.jpg"),
+            Map.entry("BB-DRINK-PEACH-TEA", "/images/fnb/tra-dao.jpg"),
+            Map.entry("BB-DRINK-WATER", "/images/fnb/nuoc-suoi.jpg"),
+            Map.entry("BB-SNACK-NACHOS", "/images/fnb/nachos.jpg"),
+            Map.entry("BB-SNACK-SAUSAGE", "/images/fnb/xuc-xich.jpg"),
+            Map.entry("BB-SNACK-FRIES", "/images/fnb/khoai-tay.jpg"),
+            Map.entry("BB-COMBO-SOLO", "/images/fnb/combo-solo.jpg"),
+            Map.entry("BB-COMBO-COUPLE", "/images/fnb/combo-couple.jpg"),
+            Map.entry("BB-COMBO-CHEESE", "/images/fnb/combo-pho-mai.jpg"),
+            Map.entry("BB-COMBO-FAMILY", "/images/fnb/combo-gia-dinh.jpg"),
+            Map.entry("BB-DEMO-ONE", "/images/fnb/combo-solo.jpg"),
+            Map.entry("BB-DEMO-PAIR", "/images/fnb/combo-couple.jpg"),
+            Map.entry("BB-DEMO-GROUP", "/images/fnb/combo-hoi-ban.jpg"));
+
+    /** Gives a seeded snack its photo while it has none, so an image an admin set is never replaced. */
+    static void defaultImage(Product product) {
+        String image = MENU_IMAGES.get(product.getSku());
+        if (image != null && (product.getImageUrl() == null || product.getImageUrl().isBlank())) product.setImageUrl(image);
+    }
+
+    /** Snacks a new install creates as not for sale (taken off the menu). Admin can sell them again. */
+    static final Set<String> OFF_MENU = Set.of("BB-SNACK-NACHOS", "BB-SNACK-SAUSAGE", "BB-SNACK-FRIES");
 
     @Transactional
     public SeedReport seed() {
@@ -442,6 +472,7 @@ public class CatalogDataService {
                 product = new Product();
                 product.setSku(item.sku()); product.setName(item.name()); product.setCategory(item.category());
                 product.setIsCombo(item.category() == ProductCategory.COMBO); product.setPrice(BigDecimal.valueOf(item.price()));
+                if (OFF_MENU.contains(item.sku())) product.setStatus(ProductStatus.DISCONTINUED);
                 em.persist(product); added.products++;
                 for (var part : item.parts().entrySet()) {
                     Product child = result.get(part.getKey());
@@ -451,6 +482,7 @@ public class CatalogDataService {
                     em.persist(line);
                 }
             }
+            defaultImage(product);
             result.put(item.sku(), product);
         }
         return result;

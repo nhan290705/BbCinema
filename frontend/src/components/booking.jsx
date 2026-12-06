@@ -112,7 +112,9 @@ function ComboStep() {
         const quantity = booking.quantities[product.id] || 0
         const limit = Math.min(10, product.stock ?? 10)
         return <article className="combo-card" key={product.id}>
-          <div className={`combo-art combo-art-${product.kind || 'couple'}`}><SnackArt kind={product.kind || 'couple'}/></div>
+          {product.imageUrl
+            ? <div className="combo-art combo-photo"><Image src={product.imageUrl} alt={product.name}/></div>
+            : <div className={`combo-art combo-art-${product.kind || 'couple'}`}><SnackArt kind={product.kind || 'couple'}/></div>}
           <div className="combo-info"><h2>{product.name}</h2><p>{live ? `Còn ${product.stock} phần` : product.description}</p>
             <div className="combo-price"><strong>{money(product.price)}</strong></div>
             <div className="quantity-control">

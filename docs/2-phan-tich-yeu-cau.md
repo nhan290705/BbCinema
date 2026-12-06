@@ -10,8 +10,8 @@ Mã yêu cầu (FR-…) được dùng lại ở chương thiết kế và kiể
 | Khách vãng lai | Người | Chưa đăng nhập. Xem thông tin công khai, đăng ký, đăng nhập, khôi phục mật khẩu |
 | Khách hàng | Người (vai trò `CUSTOMER`) | Kế thừa mọi quyền của khách vãng lai, thêm đặt vé, thanh toán, quản lý vé và tài khoản |
 | Nhân viên | Người (vai trò `STAFF`) | Làm việc tại **một rạp được gán**. Bán tại quầy, soát vé, giao combo, ca làm, báo sự cố |
-| Quản lý rạp | Người (vai trò `MANAGER`) | Điều hành **một rạp được gán**. Gửi đề xuất nội dung và đổi lịch lên Admin |
-| Admin | Người (vai trò `ADMIN`) | Quản trị dữ liệu dùng chung toàn chuỗi, duyệt đề xuất, xem báo cáo toàn chuỗi |
+| Quản lý rạp | Người (vai trò `MANAGER`) | Điều hành **một rạp được gán**: tự xếp, sửa lịch chiếu và phân ca. Gửi đề xuất phim, phòng chiếu mới lên Admin |
+| Admin | Người (vai trò `ADMIN`) | Quản trị dữ liệu dùng chung toàn chuỗi, duyệt đề xuất phim/phòng, xem báo cáo toàn chuỗi |
 | Điện thoại quét QR | Hệ thống ngoài | Mở trang thanh toán mô phỏng `/pay/demo/{token}` từ mã QR. Không cần đăng nhập |
 | Máy chủ email (SMTP) | Hệ thống ngoài, tùy chọn | Gửi OTP và vé điện tử khi được cấu hình |
 | Bộ hẹn giờ | Hệ thống nội bộ | `BookingExpiryJob` chạy 15 giây/lần, nhả ghế và hủy đơn chờ đã hết hạn |
@@ -64,7 +64,7 @@ chưa được gán rạp hoặc rạp ngừng hoạt động thì trả 403 "T�
 | FR-NV-01 | Xem tổng quan rạp được gán và lịch chiếu trong ngày | |
 | FR-NV-02 | Nhận ca: xác nhận bắt đầu ca, nhập tiền đầu ca | Từ 30 phút trước giờ bắt đầu ca. Nếu ca trước đã bàn giao cho ca này thì tiền đầu ca lấy theo tiền cuối ca trước |
 | FR-NV-03 | Bàn giao ca: nhập tiền mặt thực tế, ghi chú chênh lệch, chọn ca nhận bàn giao | Tiền dự kiến = tiền đầu ca + tiền mặt bán được. Lệch thì bắt buộc ghi chú |
-| FR-NV-04 | Bán vé tại quầy: chọn suất, chọn ghế, thêm combo, thu tiền mặt hoặc QR mô phỏng | Cần ca đang làm. Không dùng điểm thành viên. Số tiền nhận phải khớp tổng đơn |
+| FR-NV-04 | Bán vé tại quầy: chọn suất, chọn ghế, thêm combo, thu tiền mặt hoặc QR mô phỏng; thanh toán xong tự mở hộp thoại in vé | Cần ca đang làm. Không dùng điểm thành viên. Số tiền nhận phải khớp tổng đơn. Vé in là ảnh vé PNG cùng mẫu với vé điện tử của đơn online |
 | FR-NV-05 | Bán combo/dịch vụ không kèm vé (tiền mặt hoặc QR) | Đơn QR chờ 5 phút, hủy được |
 | FR-NV-06 | Soát vé: quét QR bằng camera hoặc nhập mã đơn/mã vé, xem trước rồi xác nhận | Xem UC05 |
 | FR-NV-07 | Tra cứu đơn, giao combo cho khách, in lại vé, gửi lại vé qua email | Giao combo, in lại và gửi lại vé được ghi nhật ký |
@@ -76,15 +76,15 @@ chưa được gán rạp hoặc rạp ngừng hoạt động thì trả 403 "T�
 | --- | --- | --- |
 | FR-QL-01 | Xem tổng quan rạp: suất trong ngày, vé đã bán/đã soát, combo chưa giao, sự cố mở, doanh thu ngày/tháng | |
 | FR-QL-02 | Quản lý nhân viên của rạp: tạo tài khoản STAFF, sửa thông tin, khóa/mở khóa, xem hoạt động | Không xóa tài khoản |
-| FR-QL-03 | Xem lịch chiếu 7 ngày kèm cảnh báo (trùng giờ, thiếu 15 phút dọn phòng, không có nhân viên trực) | |
-| FR-QL-04 | Tạo suất chiếu cho rạp mình (trạng thái "đã lên lịch"; nhập giá ghế thường, có nút điền giá gợi ý theo bảng giá), mở bán, hủy suất | Hủy suất đã bán thì hoàn tiền tự động |
-| FR-QL-05 | Đề xuất đổi giờ suất chiếu, chờ Admin duyệt | |
-| FR-QL-06 | Đề xuất nội dung mới (phim, phòng chiếu, suất chiếu), chờ Admin duyệt | |
+| FR-QL-03 | Xem lịch chiếu theo ngày (mỗi phòng một hàng trên trục giờ, có 15 phút dọn phòng) và lịch 7 ngày kèm cảnh báo (trùng giờ, thiếu 15 phút dọn phòng, không có nhân viên trực) | |
+| FR-QL-04 | Tạo suất chiếu cho rạp mình (trạng thái "đã lên lịch"; nhập giá ghế thường, có nút điền giá gợi ý theo bảng giá; bấm khoảng trống trên lịch theo ngày để điền sẵn phòng, giờ), mở bán, hủy suất | Hủy suất đã bán thì hoàn tiền tự động |
+| FR-QL-05 | Sửa, dời suất chưa bắt đầu của rạp mình, áp dụng ngay không cần Admin duyệt: kéo khối suất trên lịch theo ngày (bước 5 phút) để dời giờ, đổi phòng, hoặc mở biểu mẫu sửa phim, phòng, giờ, giá, định dạng | Suất đã có vé hoặc ghế đang giữ: chỉ dời giờ trong cùng phòng, bắt buộc ghi lý do, khách đã đặt nhận thông báo |
+| FR-QL-06 | Đề xuất phim hoặc phòng chiếu mới, chờ Admin duyệt | Suất chiếu không qua đề xuất (xem FR-QL-04, FR-QL-05) |
 | FR-QL-07 | Xem danh sách lượt soát vé | Chỉ xem |
-| FR-QL-08 | Phân ca, dời ca chưa bắt đầu, chốt tiền ca khi nhân viên chưa bàn giao, đánh dấu vắng | Ca ≤ 24 giờ, không trùng ca của cùng nhân viên |
+| FR-QL-08 | Phân ca theo ngày (mỗi nhân viên một hàng, hàng "Suất cần người" chỉ ra khoảng giờ có suất chưa ai trực), dời ca chưa bắt đầu hoặc giao ca cho nhân viên khác của rạp (ghi lý do), chốt tiền ca khi nhân viên chưa bàn giao, đánh dấu vắng | Ca ≤ 24 giờ, không trùng ca của cùng nhân viên. Không đổi người nhận ca khi ca trước đã chọn bàn giao tiền cho ca này |
 | FR-QL-09 | Tra cứu đơn và hoàn tiền 100% cho đơn đã thanh toán của rạp | Lý do 5–500 ký tự |
 | FR-QL-10 | Quản lý tồn kho sản phẩm và trạng thái bán; xem danh sách giao combo | |
-| FR-QL-11 | Tạo phòng (sinh sơ đồ ghế tự động), đổi tên phòng, chuyển phòng sang bảo trì / hoạt động, đổi tình trạng ghế (trống/khóa/hỏng) | |
+| FR-QL-11 | Tạo phòng (sinh sơ đồ ghế tự động), đổi tên phòng, chuyển phòng sang bảo trì / hoạt động, đổi tình trạng ghế (trống/khóa/hỏng); chỉnh sơ đồ ghế phòng của rạp mình bằng trình thiết kế sơ đồ ghế và nhân bản sơ đồ sang phòng mới | Cùng quy tắc khóa sửa cấu trúc như FR-AD-08. Loại ghế mới do Admin tạo |
 | FR-QL-12 | Xem và xử lý sự cố do nhân viên báo | Bắt buộc ghi chú xử lý |
 | FR-QL-13 | Quản lý yêu cầu bảo trì (mở, đang xử lý, đóng; chi phí) | |
 | FR-QL-14 | Báo cáo rạp (tối đa 31 ngày; lọc theo ca, phim, phòng, kênh bán), doanh thu quầy theo nhân viên, xuất CSV | |
@@ -104,10 +104,9 @@ chưa được gán rạp hoặc rạp ngừng hoạt động thì trả 403 "T�
 | FR-AD-08 | Thiết kế sơ đồ ghế (đặt lối đi, đổi loại ghế, khóa ghế), sao chép sơ đồ sang phòng mới | Khóa sửa cấu trúc khi phòng đã từng có vé hoặc dữ liệu giữ ghế, hoặc còn suất đã lên lịch/đang mở bán chưa kết thúc |
 | FR-AD-09 | Quản lý suất chiếu: tạo (mở bán ngay), sửa, đổi trạng thái, hủy | Xem UC04 |
 | FR-AD-10 | Thiết lập giá vé theo từng loại ghế cho mỗi suất, có bảng giá gợi ý | |
-| FR-AD-11 | Quản lý sản phẩm bắp nước/combo (thêm, sửa) và voucher (thêm) | |
+| FR-AD-11 | Quản lý sản phẩm bắp nước/combo (thêm, sửa; ảnh nhập địa chỉ hoặc tải từ máy) và voucher (thêm; xem số lượt đã dùng và còn lại) | Ảnh JPEG/PNG ≤ 5 MB |
 | FR-AD-12 | Quản lý banner trang chủ: thêm, sửa, xóa, sắp xếp, tải ảnh | |
-| FR-AD-13 | Duyệt hoặc từ chối đề xuất nội dung của Quản lý (phim, phòng, suất chiếu) | Duyệt bằng cách tạo nội dung từ đề xuất |
-| FR-AD-14 | Duyệt hoặc từ chối đề xuất đổi giờ suất chiếu | Duyệt thì áp dụng ngay và báo cho khách đã đặt |
+| FR-AD-13 | Duyệt hoặc từ chối đề xuất phim, phòng chiếu mới của Quản lý | Duyệt bằng cách tạo nội dung từ đề xuất |
 
 ### 2.2.6. Chức năng tự động của hệ thống
 
@@ -116,7 +115,7 @@ chưa được gán rạp hoặc rạp ngừng hoạt động thì trả 403 "T�
 | FR-HT-01 | Nhả ghế giữ quá hạn, kết thúc phiên đặt vé quá hạn, chuyển đơn chờ quá hạn sang "hết hạn" và trả lại voucher, tồn kho, điểm (15 giây/lần) |
 | FR-HT-02 | Tích điểm sau khi đơn được thanh toán, xét lên hạng (Member, Silver từ 2.000 điểm, Gold từ 5.000 điểm) |
 | FR-HT-03 | Hoàn tiền 100% cho mọi đơn đã thanh toán khi suất chiếu bị hủy, gửi thông báo cho khách |
-| FR-HT-04 | Nạp dữ liệu mẫu (rạp, phòng, ghế, phim, suất chiếu 7 ngày, tài khoản demo) khi khởi động |
+| FR-HT-04 | Nạp dữ liệu mẫu (rạp, phòng, ghế, phim, suất chiếu 7 ngày, tài khoản demo) khi khởi động; thêm dữ liệu hoạt động mẫu: nhân sự và ca làm từng rạp, khách hàng mẫu, đơn bán tối đa 30 ngày gần nhất |
 
 ## 2.3. Yêu cầu phi chức năng
 
@@ -301,15 +300,14 @@ actor "Admin" as Admin
 rectangle "Trang điều hành (/manager/operations)" {
   usecase "Xem tổng quan rạp" as M1
   usecase "Quản lý nhân viên\n(tạo, sửa, khóa/mở khóa)" as M2
-  usecase "Phân ca, dời ca,\nđánh dấu vắng" as M3
+  usecase "Phân ca theo ngày, dời ca,\ngiao ca, đánh dấu vắng" as M3
   usecase "Chốt tiền quầy" as M4
-  usecase "Quản lý suất chiếu\n(tạo, mở bán, hủy)" as UC04
-  usecase "Đề xuất đổi giờ suất" as M5
-  usecase "Đề xuất phim / phòng / suất mới" as M6
+  usecase "Quản lý suất chiếu\n(tạo, sửa, dời, mở bán, hủy)" as UC04
+  usecase "Đề xuất phim / phòng mới" as M6
   usecase "Xem lượt soát vé" as M7
   usecase "Hoàn tiền đơn" as UC03
   usecase "Quản lý tồn kho sản phẩm" as M8
-  usecase "Quản lý phòng và ghế" as M9
+  usecase "Quản lý phòng, sơ đồ ghế" as M9
   usecase "Xử lý sự cố" as M10
   usecase "Quản lý bảo trì" as M11
   usecase "Báo cáo, xuất CSV" as M12
@@ -320,7 +318,6 @@ Manager --> M2
 Manager --> M3
 Manager --> M4
 Manager --> UC04
-Manager --> M5
 Manager --> M6
 Manager --> M7
 Manager --> UC03
@@ -330,7 +327,6 @@ Manager --> M10
 Manager --> M11
 Manager --> M12
 Manager --> M13
-M5 --> Admin : chờ duyệt
 M6 --> Admin : chờ duyệt
 @enduml
 ```
@@ -353,10 +349,9 @@ rectangle "Trang quản trị" {
   usecase "Quản lý suất chiếu" as UC04
   usecase "Thiết lập giá vé" as A9
   usecase "Xem bảng giá gợi ý" as A10
-  usecase "Quản lý combo, voucher" as A11
+  usecase "Quản lý combo (ảnh), voucher" as A11
   usecase "Quản lý banner trang chủ" as A12
-  usecase "Duyệt đề xuất nội dung" as A13
-  usecase "Duyệt đề xuất đổi giờ" as A14
+  usecase "Duyệt đề xuất phim, phòng\n(tạo nội dung từ đề xuất)" as A13
 }
 Admin --> A1
 Admin --> A2
@@ -372,8 +367,6 @@ A10 ..> A9 : <<extend>>
 Admin --> A11
 Admin --> A12
 Admin --> A13
-Admin --> A14
-A13 ..> UC04 : <<extend>>\n(đề xuất suất chiếu)
 @enduml
 ```
 
@@ -515,7 +508,7 @@ Ví dụ: đơn 185.000 đ hủy lúc còn 10 giờ trước suất chiếu thì
 | Mục | Nội dung |
 | --- | --- |
 | Tác nhân chính | Admin |
-| Tác nhân khác | Quản lý rạp (tạo suất cho rạp mình, mở bán, hủy, gửi đề xuất) |
+| Tác nhân khác | Quản lý rạp (tạo, sửa, dời suất của rạp mình, mở bán, hủy; không cần Admin duyệt) |
 | Mô tả | Tạo, sửa, đổi trạng thái suất chiếu và thiết lập giá vé theo loại ghế |
 | Tiền điều kiện | Đăng nhập vai trò Admin (hoặc Quản lý với rạp được gán). Có phim ở trạng thái sắp chiếu/đang chiếu, rạp và phòng đang hoạt động, phòng đã có sơ đồ ghế |
 | Hậu điều kiện | Suất chiếu được lưu với giờ kết thúc = giờ bắt đầu + thời lượng phim, mỗi loại ghế trong phòng có đúng một mức giá, không trùng lịch phòng |
@@ -547,9 +540,9 @@ Không thể quay lại `SCHEDULED`, không thể rời `CANCELLED`/`COMPLETED`.
 | A2 | **Mở bán** suất "đã lên lịch" | Chỉ khi suất chưa bắt đầu, giá hợp lệ và phòng có ghế hoạt động |
 | A3 | **Hủy suất** trước giờ kết thúc | Hoàn tiền tự động mọi đơn đã thanh toán (UC03), kết thúc các phiên đặt dở, gửi thông báo cho khách. Sau giờ kết thúc thì báo "Suất chiếu đã kết thúc nên không thể hủy" |
 | A4 | **Đánh dấu hoàn thành** | Chỉ sau giờ kết thúc, nếu không báo "Chỉ đánh dấu hoàn thành sau giờ kết thúc" |
-| B1 | **Quản lý tạo suất** cho rạp mình | Quản lý nhập giá ghế thường (có nút "Tính theo bảng giá" để điền gợi ý). Suất được lưu ở trạng thái "đã lên lịch"; giá từng loại ghế được tính tự động = giá ghế thường × số ô + phụ thu. Quản lý bấm "Mở bán" khi sẵn sàng |
-| B2 | **Quản lý đề xuất đổi giờ** một suất chưa chiếu | Đề xuất chờ Admin duyệt. Admin duyệt thì giờ mới được áp dụng ngay và khách đã đặt nhận thông báo; nếu suất đã đổi từ lúc gửi thì báo "Suất chiếu đã thay đổi. Hãy gửi đề xuất mới" |
-| B3 | **Quản lý đề xuất suất mới** | Hệ thống kiểm tra trùng lịch ngay khi gửi. Admin duyệt bằng cách tạo suất từ đề xuất (luồng chính), hoặc từ chối kèm ghi chú |
+| B1 | **Quản lý tạo suất** cho rạp mình (nút "Tạo suất chiếu" hoặc bấm khoảng trống trên lịch theo ngày để điền sẵn phòng, giờ) | Quản lý nhập giá ghế thường (có nút "Tính theo bảng giá" để điền gợi ý). Suất được lưu ở trạng thái "đã lên lịch"; giá từng loại ghế được tính tự động = giá ghế thường × số ô + phụ thu. Quản lý bấm "Mở bán" khi sẵn sàng |
+| B2 | **Quản lý sửa / dời suất** chưa bắt đầu của rạp mình: kéo khối suất trên lịch theo ngày (trái/phải để dời giờ, lên/xuống để đổi phòng) hoặc bấm "Sửa / dời giờ" | Lưu ngay, không cần Admin duyệt; kiểm tra lại như bước 5. Suất chưa có vé sửa như A1: nếu chỉ dời trong cùng phòng và không nhập giá mới thì giữ bảng giá cũ, đổi phòng hoặc nhập giá mới thì tính lại giá như B1. Ghi nhật ký thao tác "Sửa / dời suất chiếu" |
+| B2a | Suất đã có vé hoặc ghế đang giữ | Chỉ dời giờ trong cùng phòng, giữ nguyên phim, định dạng và giá; bắt buộc nhập lý do. Khách đã đặt nhận thông báo đổi giờ. Đổi phim, phòng, định dạng hoặc giá thì báo "Suất đã có vé hoặc ghế đang giữ nên chỉ dời được giờ trong cùng phòng; không đổi phim, phòng, định dạng hay giá" |
 
 ### 2.5.5. UC05 – Soát vé
 

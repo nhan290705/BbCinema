@@ -685,6 +685,14 @@ class BookingDatabaseTest {
         assertThrows(ResponseStatusException.class, () -> operations.deliver(coworker.getEmail(), order.orderCode()));
         operations.reprint(employee.getEmail(), order.orderCode(), false);
         assertTrue(audit.findAll().stream().anyMatch(log -> log.getAction().equals("REPRINT_TICKET") && log.getEntityId().equals(order.orderId())));
+        // Thanh toán xong tại quầy, trang nhân viên in ảnh vé PNG cùng mẫu với vé online; chỉ nhân viên của rạp có đơn mới lấy được.
+        String counterTicket = "/api/staff/operations/orders/" + order.orderCode() + "/ticket.png";
+        byte[] counterPng = mvc.perform(get(counterTicket).with(user(employee.getEmail()).roles("STAFF")))
+                .andExpect(status().isOk()).andExpect(content().contentType("image/png"))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertEquals(order.orderCode(), ticketQr(counterPng));
+        mvc.perform(get(counterTicket).with(user(outsider.getEmail()).roles("STAFF"))).andExpect(status().isNotFound());
+        mvc.perform(get(counterTicket).with(user(manager.getEmail()).roles("MANAGER"))).andExpect(status().isForbidden());
         var handoff = operations.handoff(employee.getEmail(), shift.id());
         assertEquals(1, handoff.counterOrders());
         assertEquals(0, handoff.combosPending());
@@ -725,10 +733,11 @@ class BookingDatabaseTest {
                 .andExpect(status().isOk()).andExpect(content().contentType("image/png"))
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".png")))
                 .andReturn().getResponse().getContentAsByteArray();
-        var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png)).getSubimage(685, 143, 265, 265);
-        var luminance = new com.google.zxing.RGBLuminanceSource(265, 265, image.getRGB(0, 0, 265, 265, null, 0, 265));
-        assertEquals(order.orderCode(), new com.google.zxing.qrcode.QRCodeReader().decode(
-                new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(luminance))).getText());
+        assertEquals(order.orderCode(), ticketQr(png));
+        // Nhân viên in lại vé của đơn online: đúng ảnh khách tải về.
+        assertArrayEquals(png, mvc.perform(get("/api/staff/operations/orders/" + order.orderCode() + "/ticket.png")
+                        .with(user(employee.getEmail()).roles("STAFF")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
 
         service.confirmDemoPayment(order.demoPaymentToken());
         var mail = org.mockito.ArgumentCaptor.forClass(jakarta.mail.internet.MimeMessage.class);
@@ -739,6 +748,14 @@ class BookingDatabaseTest {
         var attachment = multipart.getBodyPart(1);
         assertEquals(order.orderCode() + ".png", attachment.getFileName());
         assertArrayEquals(png, attachment.getInputStream().readAllBytes());
+    }
+
+    /** Nội dung mã QR trên ảnh vé (TicketImage vẽ QR ở ô 265 × 265 tại 685, 143). */
+    private static String ticketQr(byte[] png) throws Exception {
+        var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png)).getSubimage(685, 143, 265, 265);
+        var luminance = new com.google.zxing.RGBLuminanceSource(265, 265, image.getRGB(0, 0, 265, 265, null, 0, 265));
+        return new com.google.zxing.qrcode.QRCodeReader().decode(
+                new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(luminance))).getText();
     }
 
     private User employee(String name, Cinema cinema) {
@@ -758,14 +775,68 @@ class BookingDatabaseTest {
     }
 
     @Test
-    void managerCanOperateItsCinemaAndAdminReviewsScheduleProposals() throws Exception {
+    void managerEditsSeatMapsOnlyInItsOwnCinemaWithTheSameLockAsAdmin() throws Exception {
+        Fixture f = fixture(), other = fixture();
+        var cinema = auditoriums.findById(f.room()).orElseThrow().getCinema();
+        var asManager = user(employee("Manager", cinema).getEmail()).roles("MANAGER");
+        String rooms = "/api/manager/management/rooms/";
+
+        JsonNode locked = mapper.readTree(mvc.perform(get(rooms + f.room() + "/layout").with(asManager))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(locked.path("structureEditable").asBoolean(), "Future showtimes lock the structure, as for admin");
+        mvc.perform(get(rooms + other.room() + "/layout").with(asManager)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/auditoriums/" + f.room() + "/layout").with(asManager)).andExpect(status().isForbidden());
+
+        var wider = layoutBody(locked); wider.put("totalCols", 6);
+        mvc.perform(put(rooms + f.room() + "/layout").with(asManager).with(csrf()).contentType("application/json")
+                .content(mapper.writeValueAsString(wider))).andExpect(status().isConflict());
+        var broken = layoutBody(locked); seatInput(broken, f.a2()).put("status", "BROKEN");
+        mvc.perform(put(rooms + other.room() + "/layout").with(asManager).with(csrf()).contentType("application/json")
+                .content(mapper.writeValueAsString(broken))).andExpect(status().isNotFound());
+        mvc.perform(put(rooms + f.room() + "/layout").with(asManager).with(csrf()).contentType("application/json")
+                .content(mapper.writeValueAsString(broken))).andExpect(status().isOk());
+        assertEquals(SeatStatus.BROKEN, seats.findById(f.a2()).orElseThrow().getStatus());
+
+        JsonNode copy = mapper.readTree(mvc.perform(post(rooms + f.room() + "/copy-layout").with(asManager).with(csrf())
+                .contentType("application/json").content("{\"name\":\"Phòng mới\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        long copyId = copy.path("auditoriumId").asLong();
+        assertEquals(cinema.getId().longValue(), copy.path("cinemaId").asLong());
+        assertTrue(copy.path("structureEditable").asBoolean(), "A copy has no showtimes yet, so its layout is editable");
+        var resized = layoutBody(copy); resized.put("totalCols", 6);
+        mvc.perform(put(rooms + copyId + "/layout").with(asManager).with(csrf()).contentType("application/json")
+                .content(mapper.writeValueAsString(resized))).andExpect(status().isOk());
+        assertEquals(6, auditoriums.findById(copyId).orElseThrow().getTotalCols());
+        mvc.perform(post(rooms + other.room() + "/copy-layout").with(asManager).with(csrf())
+                .contentType("application/json").content("{\"name\":\"Sai rạp\"}")).andExpect(status().isNotFound());
+        assertTrue(audit.findAll().stream().anyMatch(log -> "ROOM_LAYOUT".equals(log.getAction()) && f.room().equals(log.getEntityId())));
+        assertTrue(audit.findAll().stream().anyMatch(log -> "COPY_ROOM".equals(log.getAction()) && Long.valueOf(copyId).equals(log.getEntityId())));
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode layoutBody(JsonNode layout) {
+        var body = mapper.createObjectNode();
+        for (String key : List.of("revision", "totalRows", "totalCols", "settings")) body.set(key, layout.path(key).deepCopy());
+        var list = body.putArray("seats");
+        for (JsonNode seat : layout.path("seats")) {
+            var item = list.addObject();
+            for (String key : List.of("id", "rowLabel", "colNumber", "gridX", "gridY", "seatTypeId", "widthUnits", "status")) item.set(key, seat.path(key).deepCopy());
+        }
+        return body;
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode seatInput(com.fasterxml.jackson.databind.node.ObjectNode body, long id) {
+        for (JsonNode seat : body.path("seats")) if (seat.path("id").asLong() == id) return (com.fasterxml.jackson.databind.node.ObjectNode) seat;
+        throw new AssertionError("Missing seat " + id);
+    }
+
+    @Test
+    void managerCanOperateItsCinemaAndEditsShowtimesWithoutAdminApproval() throws Exception {
         Fixture f = fixture(), other = fixture();
         var cinema = auditoriums.findById(f.room()).orElseThrow().getCinema();
         var outside = auditoriums.findById(other.room()).orElseThrow().getCinema();
         var manager = employee("Manager", cinema);
         var otherManager = employee("Manager", outside);
         var staff = employee("Staff", cinema);
-        var admin = employee("Admin", outside);
         String email = manager.getEmail();
         var now = LocalDateTime.now(clock);
         var date = now.toLocalDate();
@@ -780,6 +851,24 @@ class BookingDatabaseTest {
         var future = operations.assignShift(email, staff.getId(), now.plusHours(3), now.plusHours(5));
         assertEquals(now.plusHours(4), managerOps.moveShift(email, future.id(), now.plusHours(4), now.plusHours(6), "Bù ca").start());
         assertThrows(ResponseStatusException.class, () -> managerOps.moveShift(email, future.id(), now.plusMinutes(10), now.plusHours(2), "Trùng"));
+        // Dragging a shift onto another row hands it to that employee: same cinema only, no overlapping shift.
+        var colleague = employee("Staff", cinema);
+        var outsider = employee("Staff", outside);
+        operations.assignShift(email, colleague.getId(), now.plusHours(7), now.plusHours(9));
+        assertEquals(404, rejected(() -> managerOps.moveShift(email, future.id(), now.plusHours(4), now.plusHours(6), "Sai rạp", outsider.getId())));
+        assertEquals(409, rejected(() -> managerOps.moveShift(email, future.id(), now.plusHours(8), now.plusHours(10), "Trùng ca", colleague.getId())));
+        assertEquals(colleague.getId(), managerOps.moveShift(email, future.id(), now.plusHours(4), now.plusHours(6), "Đổi người", colleague.getId()).employeeId());
+        // A shift that an earlier shift has already chosen as its cash handoff keeps its employee.
+        var handing = staffShifts.findById(shift.id()).orElseThrow();
+        handing.setHandedOverToShift(staffShifts.findById(future.id()).orElseThrow());
+        staffShifts.save(handing);
+        assertEquals(409, rejected(() -> managerOps.moveShift(email, future.id(), now.plusHours(4), now.plusHours(6), "Trả lại", staff.getId())));
+        handing = staffShifts.findById(shift.id()).orElseThrow();
+        handing.setHandedOverToShift(null);
+        staffShifts.save(handing);
+        assertEquals(staff.getId(), managerOps.moveShift(email, future.id(), now.plusHours(4), now.plusHours(6), "Trả lại", staff.getId()).employeeId());
+        var today = java.time.LocalDate.now(clock.getZone());
+        assertTrue(managerOps.audit(email, today, today, "MOVE_SHIFT").stream().anyMatch(entry -> entry.detail().contains("→")));
         operations.confirmShift(staff.getEmail(), shift.id(), BigDecimal.ZERO);
 
         UUID counter = service.startSession(f.showtime(), staff.getEmail()).sessionId();
@@ -834,18 +923,31 @@ class BookingDatabaseTest {
         assertEquals(0, closed.difference().compareTo(BigDecimal.valueOf(-1000)));
         assertThrows(ResponseStatusException.class, () -> managerOps.closeShift(email, shift.id(), BigDecimal.ZERO, BigDecimal.ZERO, "Lặp"));
 
-        var proposal = managerOps.propose(email, f.secondShowtime(), now.plusHours(7), "Bố trí lại ca");
-        assertTrue(managerOps.proposals(otherManager.getEmail(), false, null).isEmpty());
-        assertEquals(ApprovalStatus.PENDING_APPROVAL, proposal.status());
-        assertThrows(ResponseStatusException.class, () -> managerOps.review(email, proposal.id(), true, "Không có quyền"));
-        assertEquals(now.plusHours(4), showtimes.findById(f.secondShowtime()).orElseThrow().getStartTime());
-        // The Admin's approval is final: the showtime moves at once, with no second step at the cinema.
-        assertEquals(ApprovalStatus.APPROVED, managerOps.review(admin.getEmail(), proposal.id(), true, "Đồng ý").status());
+        // The manager edits its own showtimes directly: no Admin approval step any more.
+        var second = managerOps.schedule(email, date).stream().filter(r -> r.id().equals(f.secondShowtime())).findFirst().orElseThrow();
+        assertEquals(0, second.basePrice().compareTo(new BigDecimal("90000")));
+        assertEquals(404, rejected(() -> managerOps.editShowtime(otherManager.getEmail(), second.id(), second.movieId(), second.roomId(),
+                now.plusHours(7), null, null, null)));
+        // The first showtime ends at now+3h: starting 14 minutes later leaves too little cleaning time.
+        assertEquals(409, rejected(() -> managerOps.editShowtime(email, second.id(), second.movieId(), second.roomId(),
+                now.plusHours(3).plusMinutes(14), null, null, null)));
+        var moved = managerOps.editShowtime(email, second.id(), second.movieId(), second.roomId(), now.plusHours(7), null, null, null);
+        assertEquals(now.plusHours(7), moved.startTime());
+        assertEquals(0, moved.prices().get(0).price().compareTo(new BigDecimal("90000")));
         assertEquals(now.plusHours(7), showtimes.findById(f.secondShowtime()).orElseThrow().getStartTime());
-        assertThrows(ResponseStatusException.class, () -> managerOps.review(admin.getEmail(), proposal.id(), false, "Lặp"));
-        var declined = managerOps.propose(email, f.secondShowtime(), now.plusHours(9), "Thử giờ khác");
-        assertEquals(ApprovalStatus.REJECTED, managerOps.review(admin.getEmail(), declined.id(), false, "Giữ giờ cũ").status());
-        assertEquals(now.plusHours(7), showtimes.findById(f.secondShowtime()).orElseThrow().getStartTime());
+        // Once a seat is held only the time may change, in the same room, and a reason is required.
+        var holder = service.startSession(second.id(), f.second());
+        service.selectSeats(holder.sessionId(), new SelectSeatsRequest(List.of(f.a2())), f.second());
+        assertEquals(409, rejected(() -> managerOps.editShowtime(email, second.id(), second.movieId(), second.roomId(),
+                now.plusHours(8), new BigDecimal("80000"), null, "Đổi giá")));
+        assertEquals(400, rejected(() -> managerOps.editShowtime(email, second.id(), second.movieId(), second.roomId(),
+                now.plusHours(8), null, null, " ")));
+        managerOps.editShowtime(email, second.id(), second.movieId(), second.roomId(), now.plusHours(8), null, null, "Bố trí lại ca");
+        assertEquals(now.plusHours(8), showtimes.findById(f.secondShowtime()).orElseThrow().getStartTime());
+        mvc.perform(put("/api/manager/management/showtimes/" + second.id()).with(user(email).roles("MANAGER")).with(csrf())
+                        .contentType("application/json").content(mapper.writeValueAsString(Map.of("movieId", second.movieId(),
+                                "auditoriumId", second.roomId(), "startTime", now.plusHours(9).toString(), "reason", "Dời theo lịch phòng"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.startTime").value(org.hamcrest.Matchers.startsWith(now.plusHours(9).toString().substring(0, 16))));
 
         var auditDate = java.time.LocalDate.now(clock.getZone());
         assertFalse(managerOps.audit(email, auditDate, auditDate, "CLOSE_SHIFT").isEmpty());
@@ -854,7 +956,9 @@ class BookingDatabaseTest {
                 .with(user(email).roles("MANAGER"))).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/csv"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(paid.orderCode())));
-        mvc.perform(get("/api/admin/schedule-proposals").with(user(email).roles("MANAGER"))).andExpect(status().isForbidden());
+        assertFalse(managerOps.audit(email, auditDate, auditDate, "UPDATE_SHOWTIME").isEmpty());
+        mvc.perform(put("/api/manager/management/showtimes/" + second.id()).with(user(staff.getEmail()).roles("STAFF")).with(csrf())
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(get("/api/manager/management/overview").with(user(staff.getEmail()).roles("STAFF"))).andExpect(status().isForbidden());
     }
 
@@ -944,15 +1048,18 @@ class BookingDatabaseTest {
         long beforeShowtimes = showtimes.count();
         var occupied = showtimes.findById(f.showtime()).orElseThrow();
         var tooSoon = occupied.getEndTime().plusMinutes(14);
+        // Managers no longer propose showtimes: they create them in the cinema schedule themselves.
         String slot = mapper.writeValueAsString(Map.of("kind", "SHOWTIME", "proposal", "Thêm suất",
-                "slot", Map.of("movieId", movieId, "auditoriumId", f.room(), "startTime", tooSoon.toString())));
+                "slot", Map.of("movieId", movieId, "auditoriumId", f.room(), "startTime", LocalDateTime.now(clock).plusHours(10).toString())));
         mvc.perform(post("/api/manager/catalog-approvals").with(managerSession).with(csrf())
-                .contentType("application/json").content(slot)).andExpect(status().isConflict());
+                .contentType("application/json").content(slot)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Lịch chiếu")));
         String conflicting = showtimeBody.replace(LocalDateTime.now(clock).plusHours(10).toString(), tooSoon.toString());
         mvc.perform(post("/api/admin/showtimes").with(adminSession).with(csrf())
                 .contentType("application/json").content(conflicting)).andExpect(status().isConflict());
         var existing = showtimes.findById(f.secondShowtime()).orElseThrow();
-        assertThrows(ResponseStatusException.class, () -> managerOps.propose(manager.getEmail(), existing.getId(), tooSoon, "Đổi giờ"));
+        assertEquals(409, rejected(() -> managerOps.editShowtime(manager.getEmail(), existing.getId(), existing.getMovie().getId(),
+                f.room(), tooSoon, null, null, "Đổi giờ")));
         String showtimeCreated = mvc.perform(post("/api/admin/showtimes").with(adminSession).with(csrf())
                 .contentType("application/json").content(showtimeBody)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
@@ -1185,6 +1292,10 @@ class BookingDatabaseTest {
             start.countDown();
             return List.of(futures.get(0).get(15, TimeUnit.SECONDS), futures.get(1).get(15, TimeUnit.SECONDS));
         } finally { executor.shutdownNow(); }
+    }
+
+    private static int rejected(org.junit.jupiter.api.function.Executable call) {
+        return assertThrows(ResponseStatusException.class, call).getStatusCode().value();
     }
 
     private Fixture fixture() {

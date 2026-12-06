@@ -119,42 +119,13 @@
 
   filter.addEventListener("change", render);
   const proposal = document.getElementById("catalog-propose");
-  if (proposal) {
-    const slot = document.getElementById("catalog-slot");
-    let loaded = false;
-    const showFields = async () => {
-      const showtime = proposal.elements.kind.value === "SHOWTIME";
-      slot.hidden = !showtime;
-      slot.disabled = !showtime;
-      if (!showtime || loaded) return;
-      try {
-        const [rooms, nowShowing, comingSoon] = await Promise.all([
-          request("/api/manager/management/rooms"), request("/api/movies/now-showing"), request("/api/movies/coming-soon")
-        ]);
-        proposal.elements.auditoriumId.length = 1;
-        proposal.elements.movieId.length = 1;
-        for (const room of rooms.filter(item => item.status === "ACTIVE")) {
-          proposal.elements.auditoriumId.add(new Option(room.name, room.id));
-        }
-        for (const movie of [...nowShowing, ...comingSoon]) {
-          proposal.elements.movieId.add(new Option(movie.title, movie.id));
-        }
-        loaded = true;
-      } catch (error) { announce(error.message, true); }
-    };
-    proposal.elements.kind.addEventListener("change", () => void showFields());
-    proposal.addEventListener("reset", () => queueMicrotask(showFields));
-    void showFields();
-  }
   proposal?.addEventListener("submit", async event => {
     event.preventDefault();
     const submit = proposal.querySelector("button");
     submit.disabled = true;
     try {
-      const { kind, proposal: description, movieId, auditoriumId, startTime } = Object.fromEntries(new FormData(proposal));
-      const body = { kind, proposal: description };
-      if (kind === "SHOWTIME") body.slot = { movieId: Number(movieId), auditoriumId: Number(auditoriumId), startTime };
-      await request(endpoint, body);
+      const { kind, proposal: description } = Object.fromEntries(new FormData(proposal));
+      await request(endpoint, { kind, proposal: description });
       proposal.reset();
       filter.value = "PENDING_APPROVAL";
       await load();

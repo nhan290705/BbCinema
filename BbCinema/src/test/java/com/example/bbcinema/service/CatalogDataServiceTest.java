@@ -47,6 +47,18 @@ class CatalogDataServiceTest {
     }
 
     @Test
+    void everyMenuItemHasItsPhotoAndOffMenuSnacksAreOnTheMenu() {
+        Set<String> skus = new HashSet<>();
+        for (var item : CatalogDataService.MENU) {
+            skus.add(item.sku());
+            String image = CatalogDataService.MENU_IMAGES.get(item.sku());
+            assertNotNull(image, item.sku());
+            assertTrue(Files.isRegularFile(Path.of("src/main/resources/static", image)), image);
+        }
+        assertTrue(skus.containsAll(CatalogDataService.OFF_MENU));
+    }
+
+    @Test
     void ticketPricesFollowTimeOfDayAndWeekend() {
         assertEquals(new BigDecimal("65000"), new TicketPricing().standardPrice(LocalDateTime.of(2026, 12, 5, 9, 0), "2D"));
         assertEquals(new BigDecimal("80000"), new TicketPricing().standardPrice(LocalDateTime.of(2026, 12, 8, 19, 0), "2D"));  // Tuesday

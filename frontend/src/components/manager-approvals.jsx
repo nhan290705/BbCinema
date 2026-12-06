@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { request } from '../api.js'
 import { money, seatTypeLabel } from '../lib.js'
 import { Button, Field, Loading } from './ui.jsx'
-import { useData } from './staff.jsx'
 
 const endpoint = '/api/manager/catalog-approvals'
 const kinds = { SHOWTIME: 'Suất chiếu', MOVIE: 'Phim', ROOM: 'Phòng chiếu', ROOM_COPY: 'Bản sao phòng chiếu' }
@@ -69,45 +68,27 @@ export function ManagerApprovalQueue({ resource, cinema }) {
 }
 
 export function ManagerCatalogProposal({ onDone }) {
-  const [kind, setKind] = useState('SHOWTIME')
+  const [kind, setKind] = useState('MOVIE')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
-  const screening = kind === 'SHOWTIME'
-  const rooms = useData(screening ? '/api/manager/management/rooms' : null)
-  const showing = useData(screening ? '/api/movies/now-showing' : null)
-  const upcoming = useData(screening ? '/api/movies/coming-soon' : null)
-  const optionsError = rooms.error || showing.error || upcoming.error
-  const ready = rooms.data && showing.data && upcoming.data
   const submit = async (event) => {
     event.preventDefault()
     const form = event.currentTarget
-    const { proposal, movieId, auditoriumId, startTime } = Object.fromEntries(new FormData(form))
+    const { proposal } = Object.fromEntries(new FormData(form))
     setBusy(true); setFeedback(null)
     try {
-      const slot = screening ? { movieId: Number(movieId), auditoriumId: Number(auditoriumId), startTime } : null
-      await request(endpoint, { method: 'POST', body: { kind, proposal: proposal.trim(), slot } })
+      await request(endpoint, { method: 'POST', body: { kind, proposal: proposal.trim() } })
       form.reset(); onDone(); setFeedback({ message: 'Đã gửi đề xuất. Nội dung chỉ có hiệu lực khi Admin duyệt.' })
     } catch (error) { setFeedback({ error: error.message }) } finally { setBusy(false) }
   }
   return <section className="staff-card">
-    <h2>Gửi đề xuất cho Admin</h2><p>Admin sẽ duyệt (áp dụng ngay) hoặc từ chối kèm lý do. Theo dõi kết quả ở mục Đề xuất đã gửi. Suất chiếu tại rạp bạn vẫn có thể tự xếp trong mục Lịch chiếu.</p>
+    <h2>Gửi đề xuất cho Admin</h2><p>Dành cho việc Quản lý không tự làm được: đưa phim mới lên hệ thống hoặc xin thêm phòng chiếu. Admin sẽ duyệt (áp dụng ngay) hoặc từ chối kèm lý do; theo dõi kết quả ở mục Đề xuất đã gửi. Suất chiếu tại rạp bạn tự tạo và sắp xếp trong mục Lịch chiếu, không cần gửi đề xuất.</p>
     <form className="manager-action-form" onSubmit={submit}>
       <Field label="Loại đề xuất"><select value={kind} onChange={(event) => { setKind(event.target.value); setFeedback(null) }}>
-        {['SHOWTIME', 'MOVIE', 'ROOM'].map((id) => <option key={id} value={id}>{kinds[id]} mới</option>)}
+        {['MOVIE', 'ROOM'].map((id) => <option key={id} value={id}>{kinds[id]} mới</option>)}
       </select></Field>
-      {screening && <>
-        {optionsError && <p className="form-alert" role="alert">{optionsError}</p>}
-        <div className="staff-fields"><Field label="Phim"><select name="movieId" required defaultValue="">
-          <option value="">Chọn phim</option>{[...(showing.data || []), ...(upcoming.data || [])].map((movie) => <option key={movie.id} value={movie.id}>{movie.title}</option>)}
-        </select></Field>
-        <Field label="Phòng"><select name="auditoriumId" required defaultValue="">
-          <option value="">Chọn phòng</option>{rooms.data?.filter((room) => room.status === 'ACTIVE').map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
-        </select></Field>
-        <Field label="Giờ bắt đầu (giờ Việt Nam)"><input name="startTime" type="datetime-local" required/></Field></div>
-        <p>Chừa 15 phút dọn phòng sau khi phim kết thúc.</p>
-      </>}
       <Field label="Nội dung đề xuất"><textarea name="proposal" rows={4} maxLength={2000} required/></Field>
-      <Button type="submit" busy={busy} disabled={screening && !ready}>Gửi đề xuất</Button>
+      <Button type="submit" busy={busy}>Gửi đề xuất</Button>
       {feedback?.error && <p className="form-alert" role="alert">{feedback.error}</p>}
       {feedback?.message && <p role="status">{feedback.message}</p>}
     </form>

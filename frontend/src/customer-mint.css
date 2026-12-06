@@ -171,3 +171,7 @@
 .points-panel .promo-form { flex-wrap: wrap; }
 .points-panel .promo-form > input { text-transform: none; max-width: 200px; }
 .points-panel .muted strong { color: var(--ink); }
+
+/* Ảnh chụp món bắp nước (cột image_url): phủ kín khung, giữ tỉ lệ khung của hình vẽ cũ. */
+.combo-art.combo-photo { padding: 0; background: #edf5e7; }
+.combo-photo img { display: block; width: 100%; aspect-ratio: 260 / 185; object-fit: cover; }

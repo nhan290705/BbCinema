@@ -206,6 +206,17 @@ public class StaffOperations {
         return describe(order);
     }
 
+    /** Ảnh vé PNG để in tại quầy: cùng mẫu với vé khách tải về và vé gửi qua email (TicketImage). */
+    @Transactional(readOnly = true)
+    public byte[] ticketImage(String email, String code) {
+        Scope scope = scope(email, "STAFF");
+        Order order = orderFor(scope, code, false);
+        requirePaid(order);
+        Showtime showtime = showtimeFor(order);
+        if (showtime == null) throw missing("Đơn chưa có thông tin suất chiếu");
+        return messages.ticketImage(order, showtime);
+    }
+
     private Order orderFor(Scope scope, String code, boolean lock) {
         Long id = em.createQuery("""
                 select o.id from Order o where o.cinema.id = :cinema and

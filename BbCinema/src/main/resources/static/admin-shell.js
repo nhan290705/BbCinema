@@ -20,7 +20,7 @@
     api: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
     logout: "M9 3H3v18h6M14 8l5 4-5 4M7 12h12"
   };
-  const titles = { "catalog-approvals": "Duyệt nội dung", "schedule-proposals": "Đề xuất lịch chiếu", employees: "Tài khoản nhân sự", banners: "Banner trang chủ", dashboard: "Tổng quan", movies: "Phim và thể loại", cinema: "Hệ thống rạp", showtimes: "Lịch chiếu và giá vé", offers: "Combo và dịch vụ" };
+  const titles = { "catalog-approvals": "Duyệt nội dung", employees: "Tài khoản nhân sự", banners: "Banner trang chủ", dashboard: "Tổng quan", movies: "Phim và thể loại", cinema: "Hệ thống rạp", showtimes: "Lịch chiếu và giá vé", offers: "Combo và dịch vụ" };
   const menu = [
     ["dashboard", "Tổng quan", "/admin.html", "dashboard"],
     ["people", "Tài khoản nhân sự", "/admin-employees.html", "employees"],
@@ -37,7 +37,6 @@
     ["gift", "Combo và dịch vụ", "/admin-offers.html#products", "offers"],
     ["price", "Voucher khuyến mãi", "/admin-offers.html#vouchers", "vouchers"],
     ["dashboard", "Duyệt nội dung", "/admin-catalog-approvals.html", "catalog-approvals"],
-    ["clock", "Đề xuất lịch chiếu", "/admin/schedule-proposals", "schedule-proposals"],
     ["price", "Giá vé", "/showtime-management.html#price-editor", "prices"]
   ];
   function make(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
@@ -57,7 +56,7 @@
       if (Number.isFinite(saved) && saved >= 0) sidebar.scrollTop = saved;
     } catch (_) { /* Keep the default scroll position when storage is unavailable. */ }
   }
-  function currentKey() { if (page === "schedule-proposals" || page === "catalog-approvals") return page; if (page === "offers") return location.hash === "#vouchers" ? "vouchers" : "offers"; if (page === "employees") return "employees"; if (page === "banners") return new URLSearchParams(location.search).has("new") ? "banner-new" : "banners"; const hash = location.hash.slice(1); if (page === "cinema") return ["provinces", "auditoriums", "seat-types", "seat-map"].includes(hash) ? hash : "cinemas"; if (page === "movies") return hash === "genre-panel" ? "genres" : "movies"; if (page === "showtimes") return hash === "price-editor" ? "prices" : "showtimes"; return "dashboard"; }
+  function currentKey() { if (page === "catalog-approvals") return page; if (page === "offers") return location.hash === "#vouchers" ? "vouchers" : "offers"; if (page === "employees") return "employees"; if (page === "banners") return new URLSearchParams(location.search).has("new") ? "banner-new" : "banners"; const hash = location.hash.slice(1); if (page === "cinema") return ["provinces", "auditoriums", "seat-types", "seat-map"].includes(hash) ? hash : "cinemas"; if (page === "movies") return hash === "genre-panel" ? "genres" : "movies"; if (page === "showtimes") return hash === "price-editor" ? "prices" : "showtimes"; return "dashboard"; }
   function applySection(scroll = false) {
     const key = currentKey();
     document.querySelectorAll("[data-menu-key]").forEach((item) => { const selected = item.dataset.menuKey === key; item.classList.toggle("active", selected); if (selected) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); });

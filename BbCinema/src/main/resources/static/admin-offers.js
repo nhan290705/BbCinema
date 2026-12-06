@@ -17,6 +17,7 @@
   }
   async function post(path, method, payload) {
     const csrf = await request("/api/auth/csrf");
+    if (payload instanceof FormData) return request(path, { method, headers: { [csrf.headerName]: csrf.token }, body: payload });
     return request(path, { method, headers: { "Content-Type": "application/json", [csrf.headerName]: csrf.token }, body: JSON.stringify(payload) });
   }
   function message(id, text, isError = false) {
@@ -56,7 +57,10 @@
       const row = document.createElement("article"); row.className = "offer-row";
       const details = document.createElement("div"); const code = document.createElement("span"); code.className = "offer-code"; code.textContent = voucher.promoCode;
       const title = document.createElement("strong"); title.textContent = voucher.title;
-      const meta = document.createElement("small"); meta.className = "offer-status"; meta.textContent = `${voucher.usedCount || 0}${voucher.usageLimit ? ` / ${voucher.usageLimit}` : ""} lượt đã dùng · ${new Date(voucher.endDate).toLocaleString("vi-VN")}`;
+      const used = voucher.usedCount || 0, limit = voucher.usageLimit;
+      const until = new Date(voucher.endDate).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+      const meta = document.createElement("small"); meta.className = "offer-status"; meta.textContent = `Đã dùng ${used} · ${limit ? `Còn ${Math.max(0, limit - used)} / ${limit} lượt` : "Không giới hạn lượt"} · Hết hạn ${until}`;
+      if (limit && used >= limit) meta.classList.add("inactive");
       details.append(code, title, meta);
       const amount = document.createElement("div"); amount.className = "offer-meta"; amount.textContent = voucher.discountType === "PERCENTAGE" ? `${voucher.discountValue}%${voucher.maxDiscountAmount ? ` · tối đa ${money(voucher.maxDiscountAmount)}` : ""}` : money(voucher.discountValue);
       row.append(details, amount); list.append(row);
@@ -78,7 +82,17 @@
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const id = data.get("id");
     const body = { sku: String(data.get("sku")).trim(), name: String(data.get("name")).trim(), category: data.get("category"), price: Number(data.get("price")), imageUrl: String(data.get("imageUrl") || "").trim() || null, isCombo: data.get("isCombo") === "on", status: data.get("status") };
     const button = $("product-submit"); button.disabled = true;
-    try { await post(`/api/admin/offers/products${id ? `/${encodeURIComponent(id)}` : ""}`, id ? "PUT" : "POST", body); resetProduct(); message("product-message", id ? "Đã lưu thay đổi. Số lượng tồn tại rạp được giữ nguyên." : "Đã thêm sản phẩm."); await loadProducts(); }
+    try {
+      // An image chosen from the computer is sent with the product (multipart); the server stores it and sets imageUrl.
+      const file = form.elements.imageFile.files[0]; let payload = body;
+      if (file) {
+        if (!["image/jpeg", "image/png"].includes(file.type)) throw new Error("Ảnh chỉ nhận tệp JPG hoặc PNG.");
+        if (file.size > 5 * 1024 * 1024) throw new Error("Ảnh tối đa 5 MB.");
+        payload = new FormData();
+        payload.append("product", new Blob([JSON.stringify(body)], { type: "application/json" }), "product.json");
+        payload.append("image", file, file.name);
+      }
+      await post(`/api/admin/offers/products${id ? `/${encodeURIComponent(id)}` : ""}`, id ? "PUT" : "POST", payload); resetProduct(); message("product-message", id ? "Đã lưu thay đổi. Số lượng tồn tại rạp được giữ nguyên." : "Đã thêm sản phẩm."); await loadProducts(); }
     catch (error) { message("product-message", error.message, true); }
     finally { button.disabled = false; }
   });
