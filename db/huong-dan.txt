@@ -1,0 +1,28 @@
+BB Cinema - bản xuất CSDL bbcinema_db
+======================================
+
+bbcinema_db.sql: toàn bộ CSDL demo (31 bảng: cấu trúc và dữ liệu), xuất ngày 06/12/2026 bằng
+pg_dump --no-owner --no-privileges --clean --if-exists --inserts --rows-per-insert=200.
+Gồm danh mục mẫu (6 rạp, phim, lịch chiếu, combo, ưu đãi), tài khoản demo và dữ liệu hoạt động mẫu
+(Quản lý, nhân viên, ca làm, 1.200 khách hàng mẫu, khoảng 11.500 đơn và 23.700 vé).
+Đã thử nạp vào một CSDL trống trên PostgreSQL 17: đủ 31 bảng, 85.728 dòng, khớp CSDL gốc.
+
+Cách nạp bằng psql
+------------------
+    psql -U postgres -c "CREATE DATABASE bbcinema_db"
+    psql -U postgres -d bbcinema_db -f db/bbcinema_db.sql
+
+Cách nạp bằng pgAdmin
+---------------------
+1. Tạo CSDL tên bbcinema_db.
+2. Chuột phải vào bbcinema_db, chọn Query Tool.
+3. Mở tệp db/bbcinema_db.sql (biểu tượng thư mục), bấm Execute (F5).
+
+Lưu ý
+-----
+- File có lệnh DROP ... IF EXISTS: nạp vào một CSDL đã có dữ liệu sẽ xóa các bảng cũ trùng tên
+  rồi tạo lại. Muốn giữ dữ liệu cũ thì nạp vào một CSDL mới.
+- Sau khi nạp, chạy ứng dụng như README.md. Khi khởi động, ứng dụng tự thêm lịch chiếu cho các
+  ngày còn trống trong 7 ngày tới và đơn bán mẫu từ ngày xuất đến hiện tại.
+- Tài khoản demo và tài khoản mẫu dùng mật khẩu 12345678 (danh sách trong README.md,
+  mục "Tài khoản demo").
