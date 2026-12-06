@@ -73,44 +73,57 @@ public class CatalogApprovalService {
         this.clock = clock;
     }
 
-    public Entry propose(String email, Kind kind, String proposal, ProposedSlot slot) {
+    /**
+     * A manager's proposal waits for an Admin, who either prepares and applies it or rejects it. Showtimes are not
+     * proposed any more: the manager creates them directly in the cinema's schedule (ManagerOperationsService).
+     */
+    public Entry propose(String email, Kind kind, String proposal) {
         if (kind == Kind.ROOM_COPY) throw error(HttpStatus.BAD_REQUEST, "Chọn đề xuất tạo phòng mới");
+        if (kind == Kind.SHOWTIME) {
+            throw error(HttpStatus.BAD_REQUEST, "Quản lý tự tạo suất chiếu ở mục Lịch chiếu, không cần gửi Admin duyệt");
+        }
         User manager = user(email);
         Cinema cinema = StaffScope.require(manager, "MANAGER");
-        if (kind == Kind.SHOWTIME) {
-            if (slot == null) throw error(HttpStatus.BAD_REQUEST, "Chọn phim, phòng và giờ bắt đầu cho suất chiếu");
-            showtimes.checkNewSlot(cinema.getId(), slot.auditoriumId(), slot.movieId(), slot.startTime());
-        }
-        ApprovalRequest request = newRequest(manager, cinema, kind, DRAFT);
-        request.setPayloadJson(encode(new Payload(proposal.trim(), kind == Kind.SHOWTIME ? json.valueToTree(slot) : null, null, null, null)));
+        ApprovalRequest request = newRequest(manager, cinema, kind, PENDING_APPROVAL);
+        request.setPayloadJson(encode(new Payload(proposal.trim(), null, null, null, null)));
         em.persist(request);
         return entry(request);
     }
 
+    /**
+     * Admin creates catalog content, which takes effect at once. With {@code proposalId} it is the Admin's approval
+     * of a manager's proposal: the prepared content is applied and the proposal is closed as approved. Either way the
+     * record stays in the approval history.
+     */
     public Entry submit(String email, Kind kind, Long cinemaId, Long proposalId, Object details,
                         MultipartFile poster, Long sourceRoom) {
         User admin = administrator(email);
-        Cinema cinema = em.find(Cinema.class, cinemaId);
-        if (cinema == null || cinema.getStatus() != CinemaStatus.ACTIVE) {
-            throw error(HttpStatus.BAD_REQUEST, "Chọn rạp đang hoạt động để gửi duyệt");
+        Cinema cinema = null;
+        if (cinemaId != null) {
+            cinema = em.find(Cinema.class, cinemaId);
+            if (cinema == null || cinema.getStatus() != CinemaStatus.ACTIVE) {
+                throw error(HttpStatus.BAD_REQUEST, "Chọn rạp đang hoạt động");
+            }
+        } else if (kind != Kind.MOVIE) {
+            throw error(HttpStatus.BAD_REQUEST, "Chọn rạp đang hoạt động");
         }
-        boolean assigned = em.createQuery("""
-                select count(u) from User u where u.assignedCinema.id = :id
-                and upper(u.role.roleName) = 'MANAGER' and u.status = :active
-                """, Long.class).setParameter("id", cinemaId).setParameter("active", UserStatus.ACTIVE).getSingleResult() > 0;
-        if (!assigned) throw error(HttpStatus.CONFLICT, "Rạp chưa có quản lý hoạt động. Hãy gán quản lý cho rạp trước");
-        ApprovalRequest request = proposalId == null ? newRequest(admin, cinema, kind, PENDING_APPROVAL) : locked(proposalId);
-        if (!request.getCinema().getId().equals(cinemaId) || !request.getTargetTable().equals(kind.name())) {
-            throw error(HttpStatus.BAD_REQUEST, "Loại nội dung hoặc rạp không khớp với đề xuất");
-        }
-        if (proposalId != null && request.getStatus() != DRAFT) {
-            throw error(HttpStatus.CONFLICT, "Đề xuất đã được xử lý");
+        ApprovalRequest request;
+        String proposal = null;
+        if (proposalId == null) {
+            request = newRequest(admin, cinema, kind, APPROVED);
+        } else {
+            request = locked(proposalId);
+            boolean sameCinema = kind == Kind.MOVIE || (request.getCinema() != null && request.getCinema().getId().equals(cinemaId));
+            if (!request.getTargetTable().equals(kind.name()) || !sameCinema) {
+                throw error(HttpStatus.BAD_REQUEST, "Loại nội dung hoặc rạp không khớp với đề xuất");
+            }
+            if (!awaitingAdmin(request)) throw error(HttpStatus.CONFLICT, "Đề xuất đã được xử lý");
+            proposal = payload(request).proposal();
         }
         if (kind == Kind.SHOWTIME) {
             var slot = (ShowtimeRequest) details;
             showtimes.checkNewSlot(cinemaId, slot.auditoriumId(), slot.movieId(), slot.startTime());
         }
-        String proposal = proposalId == null ? null : payload(request).proposal();
         String posterUrl = poster == null || poster.isEmpty() ? null : posters.store(poster);
         if (posterUrl != null) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -119,9 +132,10 @@ public class CatalogApprovalService {
                 }
             });
         }
-        request.setStatus(PENDING_APPROVAL);
         request.setPayloadJson(encode(new Payload(proposal, json.valueToTree(details), admin.getFullName(), posterUrl, sourceRoom)));
         if (proposalId == null) em.persist(request);
+        request.setTargetRecordId(publish(request));
+        close(request, admin, APPROVED, proposalId == null ? "Admin tạo trực tiếp" : "Admin duyệt và áp dụng");
         return entry(request);
     }
 
@@ -130,10 +144,10 @@ public class CatalogApprovalService {
         Long cinema = admin ? null : StaffScope.require(user(email), "MANAGER").getId();
         if (admin) administrator(email);
         return em.createQuery("""
-                select r from ApprovalRequest r join fetch r.cinema join fetch r.requestedBy
+                select r from ApprovalRequest r left join fetch r.cinema c join fetch r.requestedBy
                 left join fetch r.reviewedByManager
-                where r.requestType = :type and (:all = true or r.cinema.id = :cinema)
-                order by case when r.status = :pending then 0 when r.status = :draft then 1 else 2 end, r.id desc
+                where r.requestType = :type and (:all = true or c.id = :cinema)
+                order by case when r.status in (:pending, :draft) then 0 else 1 end, r.id desc
                 """, ApprovalRequest.class)
                 .setParameter("type", REQUEST_TYPE).setParameter("all", admin)
                 .setParameter("cinema", cinema == null ? 0L : cinema)
@@ -141,27 +155,30 @@ public class CatalogApprovalService {
                 .setMaxResults(200).getResultList().stream().map(this::entry).toList();
     }
 
-    public Entry review(String email, Long id, boolean admin, boolean approved, String note) {
-        User actor = admin ? administrator(email) : user(email);
-        Cinema cinema = admin ? null : StaffScope.require(actor, "MANAGER");
+    /** Admin turns down a manager's proposal. Approving goes through {@link #submit} with the prepared content. */
+    public Entry reject(String email, Long id, String note) {
+        User admin = administrator(email);
         ApprovalRequest request = locked(id);
-        if (!admin && !request.getCinema().getId().equals(cinema.getId())) {
-            throw error(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu tại rạp");
-        }
-        if ((admin && (approved || request.getStatus() != DRAFT)) || (!admin && request.getStatus() != PENDING_APPROVAL)) {
-            throw error(HttpStatus.CONFLICT, "Yêu cầu không ở bước xử lý của bạn");
-        }
-        if (approved) request.setTargetRecordId(publish(request));
-        request.setStatus(approved ? APPROVED : REJECTED);
-        request.setReviewedAt(LocalDateTime.now(clock));
-        request.setReviewedByManager(actor);
-        request.setReviewNote(note.trim());
+        if (!awaitingAdmin(request)) throw error(HttpStatus.CONFLICT, "Đề xuất đã được xử lý");
+        close(request, admin, REJECTED, note.trim());
         return entry(request);
+    }
+
+    private void close(ApprovalRequest request, User admin, ApprovalStatus status, String note) {
+        request.setStatus(status);
+        request.setReviewedAt(LocalDateTime.now(clock));
+        request.setReviewedByManager(admin);
+        request.setReviewNote(note);
+    }
+
+    /** DRAFT is the status manager proposals were filed under before Admin became the approver. */
+    private static boolean awaitingAdmin(ApprovalRequest request) {
+        return request.getStatus() == PENDING_APPROVAL || request.getStatus() == DRAFT;
     }
 
     private Long publish(ApprovalRequest request) {
         Payload body = payload(request);
-        Long cinema = request.getCinema().getId();
+        Long cinema = request.getCinema() == null ? null : request.getCinema().getId();
         return switch (Kind.valueOf(request.getTargetTable())) {
             case MOVIE -> {
                 MovieRequest movie = decode(body.details(), MovieRequest.class);
@@ -172,7 +189,7 @@ public class CatalogApprovalService {
                 }
                 yield movies.createMovie(movie).id();
             }
-            case ROOM -> cinemas.createAuditorium(cinema, decode(body.details(), AuditoriumRequest.class)).id();
+            case ROOM -> cinemas.createAuditorium(Objects.requireNonNull(cinema), decode(body.details(), AuditoriumRequest.class)).id();
             case ROOM_COPY -> layouts.copyLayout(Objects.requireNonNull(body.sourceRoom()), decode(body.details(), CopyLayoutRequest.class)).auditoriumId();
             case SHOWTIME -> {
                 var showtime = showtimes.createShowtime(decode(body.details(), ShowtimeRequest.class));
@@ -209,8 +226,9 @@ public class CatalogApprovalService {
         }
         Kind kind = Kind.valueOf(request.getTargetTable());
         Screening screening = kind == Kind.SHOWTIME && details != null ? screening(details) : null;
-        return new Entry(request.getId(), kind, request.getCinema().getId(),
-                request.getCinema().getCinemaName(), payload.proposal(), details, request.getStatus(),
+        Cinema cinema = request.getCinema();
+        return new Entry(request.getId(), kind, cinema == null ? null : cinema.getId(),
+                cinema == null ? "Toàn chuỗi" : cinema.getCinemaName(), payload.proposal(), details, request.getStatus(),
                 request.getRequestedBy().getFullName(), payload.preparedBy(),
                 request.getReviewedByManager() == null ? null : request.getReviewedByManager().getFullName(),
                 request.getReviewNote(), request.getTargetRecordId(), request.getCreatedAt(), screening);

@@ -7,7 +7,8 @@
   <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
   <link rel="stylesheet" href="/admin.css">
   <link rel="stylesheet" href="/brand.css">
-  <script src="/admin-shell.js" defer></script><script src="/admin-dashboard.js" defer></script>
+  <link rel="stylesheet" href="/admin-revenue.css">
+  <script src="/admin-shell.js" defer></script><script src="/admin-dashboard.js" defer></script><script src="/admin-revenue.js" defer></script>
 </head>
 <body class="admin-workspace" data-admin-page="dashboard">
   <main class="dashboard-main">
@@ -29,6 +30,35 @@
     </section>
     <div id="dashboard-message" class="admin-message" role="status" hidden></div>
     <section class="dashboard-stats" aria-label="Thống kê hệ thống"><article class="stat-card"><span class="stat-icon">▤</span><p>Phim trong danh mục</p><strong data-count="movies">—</strong><a href="/movie-management.html">Quản lý phim <span>↗</span></a></article><article class="stat-card"><span class="stat-icon">⌂</span><p>Rạp chiếu</p><strong data-count="cinemas">—</strong><a href="/cinema-management.html#cinemas">Xem hệ thống rạp <span>↗</span></a></article><article class="stat-card"><span class="stat-icon">▦</span><p>Phòng chiếu</p><strong data-count="auditoriums">—</strong><a href="/cinema-management.html#auditoriums">Cấu hình phòng <span>↗</span></a></article><article class="stat-card accent-stat"><span class="stat-icon">◷</span><p>Suất đang mở bán</p><strong data-count="openShowtimes">—</strong><a href="/showtime-management.html">Quản lý lịch chiếu <span>↗</span></a></article></section>
+    <section class="admin-card revenue-report" id="revenue-report" aria-labelledby="revenue-title">
+      <div class="admin-section-title"><div><p class="admin-eyebrow">BÁO CÁO KINH DOANH</p><h2 id="revenue-title">Doanh thu &amp; lấp đầy</h2></div><button id="revenue-csv" class="revenue-button" type="button" disabled>Xuất CSV</button></div>
+      <form id="revenue-filters" class="revenue-filters" aria-label="Bộ lọc báo cáo">
+        <label>Khoảng thời gian<select id="revenue-preset"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="month">Tháng này</option><option value="90">90 ngày qua</option><option value="365">12 tháng qua</option><option value="custom">Tự chọn…</option></select></label>
+        <label>Từ ngày<input id="revenue-from" type="date" required></label>
+        <label>Đến ngày<input id="revenue-to" type="date" required></label>
+        <label>Xem theo<select id="revenue-group"><option value="DAY">Ngày</option><option value="WEEK">Tuần</option><option value="MONTH">Tháng</option></select></label>
+        <label>Rạp<select id="revenue-cinema"><option value="">Tất cả rạp</option></select></label>
+      </form>
+      <div id="revenue-message" class="admin-message" role="status" hidden></div>
+      <div id="revenue-body" class="revenue-body" aria-busy="true">
+        <div class="revenue-kpis">
+          <article class="revenue-hero"><p>Doanh thu thực thu</p><strong id="kpi-revenue">—</strong><small id="kpi-revenue-note">Đang tải…</small></article>
+          <article><p>Vé đã bán</p><strong id="kpi-tickets">—</strong><small id="kpi-orders">—</small></article>
+          <article><p>Tỷ lệ lấp đầy</p><strong id="kpi-occupancy">—</strong><small id="kpi-showtimes">—</small><span class="revenue-meter" aria-hidden="true"><span id="kpi-occupancy-bar"></span></span></article>
+          <article><p>Bắp &amp; nước</p><strong id="kpi-products">—</strong><small id="kpi-discount">—</small></article>
+        </div>
+        <figure class="revenue-chart-card">
+          <figcaption><strong id="revenue-chart-title">Doanh thu thực thu theo ngày</strong><span id="revenue-chart-range"></span></figcaption>
+          <div id="revenue-chart" class="revenue-chart"><p class="admin-empty">Đang tải biểu đồ…</p></div>
+          <details class="revenue-table-view"><summary>Xem dạng bảng</summary><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Kỳ</th><th>Doanh thu</th><th>Tiền vé</th><th>Bắp &amp; nước</th><th>Ưu đãi</th><th>Đơn</th><th>Vé</th></tr></thead><tbody id="revenue-table"></tbody></table></div></details>
+        </figure>
+        <div class="revenue-columns">
+          <section><h3>Phim bán chạy</h3><p class="revenue-hint">Xếp theo tiền vé (trước ưu đãi của đơn)</p><ol id="revenue-movies" class="revenue-ranking"></ol></section>
+          <section><h3>Theo rạp</h3><p class="revenue-hint">Doanh thu thực thu · tỷ lệ lấp đầy các suất trong kỳ</p><ol id="revenue-cinemas" class="revenue-ranking"></ol></section>
+        </div>
+        <p class="revenue-footnote">Doanh thu tính theo ngày thanh toán thành công, không gồm đơn đã hoàn tiền. Tỷ lệ lấp đầy = vé đã bán / số ghế của các suất có giờ chiếu trong kỳ (không tính suất đã hủy).</p>
+      </div>
+    </section>
     <div class="dashboard-columns"><section class="admin-card"><div class="admin-section-title"><div><p class="admin-eyebrow">SẮP TỚI</p><h2>Lịch chiếu đang mở bán</h2></div><a href="/showtime-management.html">Xem tất cả ↗</a></div><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Phim / phòng</th><th>Bắt đầu</th><th>Giá từ</th><th></th></tr></thead><tbody id="upcoming-showtimes"><tr><td colspan="4" class="admin-empty">Đang tải lịch chiếu…</td></tr></tbody></table></div></section><section class="admin-card quick-start"><div class="admin-section-title"><div><p class="admin-eyebrow">THAO TÁC NHANH</p><h2>Bắt đầu công việc</h2></div></div><a href="/movie-management.html"><span class="quick-index">01</span><span><strong>Thêm một phim mới</strong><small>Nội dung, poster và thể loại</small></span><b>↗</b></a><a href="/cinema-management.html#seat-map"><span class="quick-index">02</span><span><strong>Kiểm tra sơ đồ ghế</strong><small>Vị trí, ghế hỏng và ghế khóa</small></span><b>↗</b></a><a href="/showtime-management.html#price-editor"><span class="quick-index">03</span><span><strong>Thiết lập giá vé</strong><small>Giá cuối cùng theo loại ghế</small></span><b>↗</b></a><a href="/swagger-ui/index.html"><span class="quick-index">04</span><span><strong>Kiểm thử API</strong><small>Swagger dùng cùng phiên Admin</small></span><b>↗</b></a></section></div>
     <section class="admin-card recent-movies"><div class="admin-section-title"><div><p class="admin-eyebrow">THƯ VIỆN ĐIỆN ẢNH</p><h2>Phim vừa thêm</h2></div><a href="/movie-management.html">Quản lý thư viện ↗</a></div><div id="recent-movies" class="recent-movie-grid"><p class="admin-empty">Đang tải danh mục phim…</p></div></section>
     <section class="admin-data-strip" aria-label="Danh mục bổ sung"><p><span data-count="provinces">—</span> tỉnh / thành</p><p><span data-count="genres">—</span> thể loại</p><p><span data-count="seats">—</span> vị trí ghế</p><p><span data-count="showtimes">—</span> suất chiếu</p><span id="dashboard-updated">Dữ liệu từ hệ thống Bbcinema</span></section>

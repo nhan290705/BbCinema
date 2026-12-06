@@ -66,6 +66,10 @@ public final class CinemaDtos {
 
     public record SeatTypeResponse(Integer id, String typeName, BigDecimal defaultSurcharge, Integer seatSpan) {}
 
+    public record SeatTypeSurchargeRequest(
+            @NotNull(message = "Nhập phụ thu") @DecimalMin(value = "0", message = "Phụ thu không được âm")
+            @Digits(integer = 10, fraction = 2) BigDecimal defaultSurcharge) {}
+
     public record GenerateSeatsRequest(
             @NotNull @Positive Integer defaultSeatTypeId,
             @Size(max = 100) Map<@Pattern(regexp = "[A-Z]{1,5}") String, @NotNull @Positive Integer> rowTypes) {}

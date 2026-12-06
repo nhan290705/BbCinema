@@ -7,7 +7,10 @@ import com.example.bbcinema.service.StaffOperations;
 import com.example.bbcinema.service.StaffOperations.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -72,6 +75,12 @@ public class StaffOperationsController {
     @PostMapping("/api/staff/operations/orders/{code}/print")
     public OrderDetails print(Authentication auth, @PathVariable String code) {
         return staff.reprint(auth.getName(), code, false);
+    }
+
+    @GetMapping("/api/staff/operations/orders/{code}/ticket.png")
+    public ResponseEntity<byte[]> ticketImage(Authentication auth, @PathVariable String code) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG)
+                .body(staff.ticketImage(auth.getName(), code));
     }
 
     @PostMapping("/api/staff/operations/orders/{code}/email")

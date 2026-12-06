@@ -1,4 +1,10 @@
 @charset "UTF-8";
+/* Cùng phông Be Vietnam Pro với giao diện khách hàng (React) để Admin, đăng nhập và thanh toán mô phỏng nhìn đồng bộ. */
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap");
+
+body.admin-workspace, body.auth-page, body.catalog-manager, body.payment-page {
+  font-family: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
 
 .brand-logo {
   display: block;

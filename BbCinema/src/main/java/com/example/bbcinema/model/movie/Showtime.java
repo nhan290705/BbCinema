@@ -35,6 +35,10 @@ public class Showtime {
     @Column(name = "base_price", precision = 12, scale = 2, nullable = false)
     private BigDecimal basePrice;
 
+    /** 2D hoặc 3D. Có DEFAULT để ddl-auto=update thêm được cột vào bảng đã có dữ liệu; các suất cũ là 2D. */
+    @Column(nullable = false, length = 10, columnDefinition = "varchar(10) default '2D'")
+    private String format = "2D";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private ShowtimeStatus status = ShowtimeStatus.SCHEDULED;

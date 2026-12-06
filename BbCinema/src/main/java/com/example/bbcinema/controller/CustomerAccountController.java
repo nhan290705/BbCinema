@@ -43,9 +43,13 @@ public class CustomerAccountController {
         SecurityContextHolder.clearContext();
     }
 
+    /** 204 when the OTP was emailed; 200 with {@code demoCode} in demo mode (no SMTP configured). */
     @PostMapping("/auth/password-reset")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void requestOtp(@Valid @RequestBody ResetRequest input) { accounts.requestReset(input.email()); }
+    public org.springframework.http.ResponseEntity<?> requestOtp(@Valid @RequestBody ResetRequest input) {
+        var result = accounts.requestReset(input.email());
+        return result.demoMode() ? org.springframework.http.ResponseEntity.ok(result)
+                : org.springframework.http.ResponseEntity.noContent().build();
+    }
 
     @PostMapping("/auth/password-reset/verify")
     public ResetGrant verifyOtp(@Valid @RequestBody VerifyOtp input) {

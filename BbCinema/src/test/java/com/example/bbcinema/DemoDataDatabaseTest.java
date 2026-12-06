@@ -58,7 +58,16 @@ class DemoDataDatabaseTest {
     private final Map<String, Set<Long>> before = new LinkedHashMap<>(), added = new LinkedHashMap<>();
 
     @BeforeEach
-    void baseline() { TABLES.forEach(table -> before.put(table, ids(table))); }
+    void baseline() {
+        TABLES.forEach(table -> before.put(table, ids(table)));
+        // Seeding the real catalog archives the sample cinemas and hides the sample films. Bring them back inside
+        // this test's transaction (rolled back afterwards) so the sample seed is exercised as on a fresh database.
+        em.createNativeQuery("""
+                update cinemas set status = 'ACTIVE' where status = 'ARCHIVED' and cinema_name like '%(Mẫu)'
+                and province_id in (select id from provinces where code like 'DEMO%')""").executeUpdate();
+        em.createNativeQuery("update movies set status = 'NOW_SHOWING' where status = 'HIDDEN' and poster_url like '/demo/posters/%'")
+                .executeUpdate();
+    }
 
     @Test
     void seedIsIdempotentAndProducesShowtimesWithCompleteSeatTypePrices() {
@@ -128,6 +137,28 @@ class DemoDataDatabaseTest {
         assertEquals(AuditoriumStatus.MAINTENANCE, editedRoom.getStatus());
         assertEquals(ShowtimeStatus.CANCELLED, sale.getStatus());
         rememberAdded();
+    }
+
+    @Test
+    void demoAccountsCoverEveryRoleOnceAndStaffGetsAWeekOfShifts() {
+        demo.ensureDemoAccounts();
+        em.flush();
+        assertEquals(0, demo.ensureDemoAccounts(), "A second run must not create or reset any account");
+        for (var account : DemoDataService.DEMO_ACCOUNTS) {
+            var user = users.findByEmailIgnoreCase(account.email()).orElseThrow();
+            assertEquals(account.role().toLowerCase(Locale.ROOT), user.getRole().getRoleName().toLowerCase(Locale.ROOT));
+            assertEquals(UserStatus.ACTIVE, user.getStatus());
+        }
+        var staff = users.findByEmailIgnoreCase("nhanvien@bbcinema.vn").orElseThrow();
+        var manager = users.findByEmailIgnoreCase("quanly@bbcinema.vn").orElseThrow();
+        assertNotNull(staff.getAssignedCinema());
+        assertEquals(staff.getAssignedCinema().getId(), manager.getAssignedCinema().getId());
+        assertNull(users.findByEmailIgnoreCase("khachhang@bbcinema.vn").orElseThrow().getAssignedCinema());
+        LocalDate today = LocalDate.of(2099, 6, 1);
+        assertEquals(7L, ((Number) em.createQuery("""
+                select count(s) from StaffShift s where s.staff.id = :staff and s.shiftStart >= :from and s.shiftStart < :to
+                """).setParameter("staff", staff.getId()).setParameter("from", today.atStartOfDay())
+                .setParameter("to", today.plusDays(7).atStartOfDay()).getSingleResult()).longValue());
     }
 
     private Set<Long> ids(String table) {

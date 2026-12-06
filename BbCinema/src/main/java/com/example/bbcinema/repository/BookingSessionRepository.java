@@ -35,6 +35,9 @@ public interface BookingSessionRepository extends JpaRepository<BookingSession, 
     @Query("select s from BookingSession s join s.order o where s.showtime.id = :showtimeId")
     List<BookingSession> findOrderedSessions(Long showtimeId);
 
+    @Query("select s from BookingSession s join fetch s.showtime where s.order.id = :orderId order by s.startedAt desc")
+    List<BookingSession> findByOrderId(@Param("orderId") Long orderId);
+
     @Query("select s.showtime.id from BookingSession s where s.id = :id and s.user.id = :userId")
     Optional<Long> findOwnedShowtimeId(@Param("id") UUID id, @Param("userId") Long userId);
 

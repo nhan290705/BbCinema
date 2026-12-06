@@ -11,6 +11,9 @@ class PosterUrlValidatorTest {
     void acceptsUploadedDemoAssetsAndHttpImages() {
         assertTrue(validator.isValid(null, null));
         assertTrue(validator.isValid("/demo/posters/summer-train.svg", null));
+        assertTrue(validator.isValid("/catalog/posters/dune-phan-3.svg", null));
+        assertTrue(validator.isValid("/catalog/posters/dune-phan-3.webp", null));
+        assertFalse(validator.isValid("/demo/posters/summer-train.webp", null));
         assertTrue(validator.isValid("https://example.com/poster.jpg", null));
         assertTrue(validator.isValid("/uploads/posters/0123456789abcdef0123456789abcdef.jpg", null));
         assertTrue(validator.isValid("/uploads/posters/0123456789abcdef0123456789abcdef.png", null));

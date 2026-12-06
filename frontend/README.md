@@ -1,11 +1,11 @@
 # BB Cinema · Frontend
 
-Giao diện đặt vé khách hàng bằng **React + Vite**, kế thừa project bạn đã tạo trong `E:\FirstProject\frontend`. Dùng React/Vite có sẵn và kết nối các API Spring Boot, bao gồm banner được lưu trên máy chủ.
+Giao diện đặt vé khách hàng bằng **React + Vite**, kết nối các API Spring Boot (bao gồm banner được lưu trên máy chủ). Hướng dẫn cài đặt toàn bộ hệ thống: xem `README.md` ở thư mục gốc.
 
 ## Chạy
 
 ```powershell
-cd E:\FirstProject\frontend
+cd frontend
 npm install
 npm run dev
 ```
@@ -31,12 +31,14 @@ npm run preview
 | `#/showtimes` | Lịch chiếu theo phim, rạp và ngày |
 | `#/cinemas` | Hệ thống rạp, tìm kiếm và chọn rạp |
 | `#/booking/seats` | Sơ đồ ghế thường/VIP/đôi, lối đi, ghế bán/giữ, đếm giờ |
-| `#/booking/combos` | Bắp nước và số lượng (chế độ trải nghiệm) |
-| `#/booking/payment` | Thông tin nhận vé, mã giảm, chọn phương thức, xác nhận |
-| `#/ticket/:code` | Vé mẫu hoặc đơn chờ thanh toán, tải thông tin, in |
-| `#/tickets` | Vé và đơn đã lưu theo trình duyệt/tài khoản, lọc ngày |
+| `#/booking/combos` | Bắp nước theo thực đơn của rạp, tạm tính tiền trên máy chủ |
+| `#/booking/payment` | Thông tin nhận vé, mã giảm giá, điểm thành viên, xác nhận và tạo đơn |
+| `#/ticket/:code` | Chi tiết đơn: mã QR thanh toán mô phỏng khi đơn đang chờ, vé điện tử, gửi lại vé qua email, hủy vé |
+| `#/tickets` | Vé của tôi: các đơn của tài khoản lấy từ máy chủ, lọc theo trạng thái |
 | `#/login`, `#/register` | Đăng nhập/đăng ký bằng API Spring Boot, kiểm tra dữ liệu |
-| `#/account` | Tài khoản; lưu thông tin điền nhanh trong trải nghiệm |
+| `#/forgot-password` | Quên mật khẩu bằng mã OTP |
+| `#/account` | Thông tin cá nhân, đổi mật khẩu, điểm và lịch sử điểm thành viên |
+| `#/notifications` | Thông báo của tài khoản |
 | `#/offers` | Các ưu đãi minh họa và chi tiết |
 | `#/admin/banners` | Admin tải ảnh, sửa, xóa, ẩn/hiện, đổi thứ tự banner |
 | `#/connection` | Chọn chế độ trải nghiệm hoặc dữ liệu thật |
@@ -58,25 +60,31 @@ Vite proxy `/api`, `/uploads` và `/demo/posters` sang `http://localhost:8080`, 
 | Giữ ghế | `PUT /api/booking-sessions/{id}/seats` gửi toàn bộ `seatIds` |
 | Đơn chờ | `POST /api/booking-sessions/{id}/checkout` |
 | Hủy phiên | `DELETE /api/booking-sessions/{id}` |
+| Bắp nước, tạm tính | `GET /api/customer/cinemas/{id}/menu`, `POST /api/customer/booking-sessions/{id}/quote` |
+| Vé của tôi | `GET /api/customer/orders`, `GET /api/customer/orders/{code}`, `POST …/{code}/cancel`, `POST …/{code}/email` |
+| Hồ sơ, điểm, thông báo | `GET`/`PUT /api/customer/profile`, `PUT /api/customer/password`, `GET /api/customer/loyalty`, `GET /api/customer/notifications` |
 
-Backend hiện yêu cầu đăng nhập cho rạp, phim sắp chiếu, lịch chiếu và đặt vé. Frontend hiển thị yêu cầu đăng nhập thay vì dùng dữ liệu mẫu xen vào dữ liệu thật. Danh mục phim khách hàng hiện chỉ có thông tin thẻ phim; nội dung chi tiết không có trong API sẽ được ghi “đang cập nhật”.
+Xem phim, rạp và lịch chiếu không cần đăng nhập. Đặt vé và các API `/api/customer/**` cần đăng nhập tài khoản Khách hàng; nếu chưa đăng nhập, frontend hiện màn yêu cầu đăng nhập.
+Bảng trên chỉ gồm các API trang khách hàng dùng. Danh sách đầy đủ ở `docs/3-thiet-ke.md` (mục 3.7) và Swagger `/swagger-ui/index.html`.
 
 Sơ đồ ghế giữ nguyên ID, `gridX`, `gridY`, `widthUnits`, giá và trạng thái từ máy chủ. Đếm giờ dùng chênh lệch `serverTime` với máy khách và không gia hạn khi tải lại trang. Xác nhận nhóm ghế gọi API giữ ghế; lỗi xung đột không biến thành đặt vé thành công. Phiên thật được đồng bộ định kỳ khi đang ở màn đặt vé.
 
-## Phân biệt giao diện và nghiệp vụ còn thiếu ở backend
+## Dữ liệu thật và chế độ trải nghiệm
 
-- Khi khởi động tự động mà không kết nối được danh mục phim, frontend hiển thị **chế độ trải nghiệm** có nhãn rõ ràng. Có thể chủ động chuyển chế độ ở `#/connection`.
-- **Thanh toán thật:** backend hiện chỉ tạo đơn `PENDING`. Frontend không tự đổi thành `PAID` hay phát hành vé thật. Màn thanh toán thành công/vé điện tử dùng cho trải nghiệm và luôn có nhãn không có giá trị vào rạp.
-- **Bắp nước, ưu đãi:** dữ liệu và cách tính giảm trong chế độ trải nghiệm. Khi dùng máy chủ thật, không cộng các khoản mà backend chưa hỗ trợ.
+- Trang `/home` do Spring Boot phục vụ luôn dùng **dữ liệu thật**. Khi chạy riêng bằng Vite, mặc định cũng là dữ liệu thật;
+  mở `?mode=demo` hoặc chọn ở `#/connection` để sang **chế độ trải nghiệm** (phim, rạp, lịch chiếu, giá minh họa trong `src/data.js`, vé không dùng để vào rạp).
+- **Thanh toán:** với dữ liệu thật, bấm thanh toán tạo đơn `PENDING` kèm mã QR. Quét mã mở `/pay/demo/{token}` (thanh toán mô phỏng, không trừ tiền).
+  Sau khi xác nhận, backend chuyển đơn sang `PAID` và phát hành vé; frontend không tự đổi trạng thái đơn.
+- **Bắp nước, ưu đãi, điểm:** thực đơn lấy theo rạp; tiền bắp nước, voucher và điểm thành viên do backend tính (`…/quote`) và kiểm tra lại khi tạo đơn.
 - **Banner:** khi kết nối thật, dùng `/api/banners` và `/api/admin/banners`; ảnh JPG/PNG được tải lên máy chủ bằng multipart. Admin thêm, sửa, xóa, ẩn/hiện và đổi thứ tự; version ngăn ghi đè thay đổi của admin khác. Trang chủ tự đồng bộ mỗi 15 giây và khi quay lại tab. Chế độ trải nghiệm vẫn dùng IndexedDB.
-- **Lịch sử:** frontend lưu vé và đơn tạo ở trình duyệt hiện tại, tách theo chế độ và ID tài khoản. Chưa có API lịch sử vé trên server. Không hiển thị lịch sử này như toàn bộ giao dịch của tài khoản.
-- **Thông tin tài khoản:** dữ liệu thật chỉ đọc; lưu hồ sơ điền nhanh chỉ áp dụng cho trải nghiệm. Không mô phỏng cập nhật tài khoản trên server.
+- **Vé của tôi:** với dữ liệu thật, danh sách đơn và vé lấy từ máy chủ (`GET /api/customer/orders`), không phụ thuộc trình duyệt đang dùng.
+- **Thông tin tài khoản:** sửa hồ sơ và đổi mật khẩu được lưu trên máy chủ (`PUT /api/customer/profile`, `PUT /api/customer/password`).
 
 Mã ưu đãi mẫu: `BBCINEMA10` giảm 10%, tối đa 30.000đ cho đơn từ 100.000đ. Tất cả lịch chiếu và giá trong chế độ trải nghiệm chỉ là minh họa.
 
 ## Ảnh minh họa
 
-Logo sử dụng file `LogoBb.png` có sẵn trong dự án. Poster và backdrop của danh mục trải nghiệm được tải vào `public/images` từ [The Movie Database](https://www.themoviedb.org/) và [IMDb Creative Studio — Dune](https://imdbcreativestudio.com/home/dune). Các ảnh quảng bá phim thuộc chủ sở hữu tương ứng; thay bằng nội dung có quyền sử dụng khi triển khai thực tế.
+Logo lấy từ `BbCinema/uploads/template/LogoBB.png` (script build chép sang `public/images/bb-cinema-logo.png`). Poster và backdrop của danh mục trải nghiệm được tải vào `public/images` từ [The Movie Database](https://www.themoviedb.org/) và [IMDb Creative Studio — Dune](https://imdbcreativestudio.com/home/dune). Các ảnh quảng bá phim thuộc chủ sở hữu tương ứng; thay bằng nội dung có quyền sử dụng khi triển khai thực tế.
 
 ## Chạy cùng Spring Boot
 

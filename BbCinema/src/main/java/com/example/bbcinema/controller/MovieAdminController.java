@@ -54,8 +54,8 @@ public class MovieAdminController {
     public MovieResponse movie(@PathVariable Long id) { return service.getMovie(id); }
 
     @PostMapping(value = "/movies", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public Entry createMovie(Authentication auth, @RequestParam Long cinemaId, @RequestParam(required = false) Long proposalId,
+    @ResponseStatus(HttpStatus.CREATED)
+    public Entry createMovie(Authentication auth, @RequestParam(required = false) Long cinemaId, @RequestParam(required = false) Long proposalId,
                              @Valid @RequestBody MovieRequest body) {
         return approvals.submit(auth.getName(), Kind.MOVIE, cinemaId, proposalId, body, null, null);
     }
@@ -64,8 +64,8 @@ public class MovieAdminController {
     public MovieResponse updateMovie(@PathVariable Long id, @Valid @RequestBody MovieRequest body) { return service.updateMovie(id, body); }
 
     @PostMapping(value = "/movies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public Entry createMovieWithPoster(Authentication auth, @RequestParam Long cinemaId, @RequestParam(required = false) Long proposalId,
+    @ResponseStatus(HttpStatus.CREATED)
+    public Entry createMovieWithPoster(Authentication auth, @RequestParam(required = false) Long cinemaId, @RequestParam(required = false) Long proposalId,
                                        @Valid @RequestPart("movie") MovieRequest body,
                                        @RequestPart(value = "poster", required = false) MultipartFile poster) {
         return approvals.submit(auth.getName(), Kind.MOVIE, cinemaId, proposalId, body, poster, null);

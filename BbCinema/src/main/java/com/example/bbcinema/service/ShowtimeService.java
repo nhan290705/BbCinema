@@ -80,7 +80,8 @@ public class ShowtimeService {
                         movieId
                 );
 
-        Map<LocalDate, List<ShowtimeDtos.ShowtimeItemResponse>> byDate =
+        // Ngày → định dạng (2D trước 3D) → các suất, để khách thấy suất 2D và 3D tách riêng như ở rạp.
+        Map<LocalDate, Map<String, List<ShowtimeDtos.ShowtimeItemResponse>>> byDate =
                 new TreeMap<>();
 
         for (Showtime showtime : showtimes) {
@@ -113,10 +114,10 @@ public class ShowtimeService {
 
             LocalDate date = showtime.getStartTime().toLocalDate();
 
-            byDate.computeIfAbsent(
-                    date,
-                    key -> new ArrayList<>()
-            ).add(item);
+            String format = showtime.getFormat() == null ? TicketPricing.DEFAULT_FORMAT : showtime.getFormat();
+            byDate.computeIfAbsent(date, key -> new TreeMap<>())
+                    .computeIfAbsent(format, key -> new ArrayList<>())
+                    .add(item);
         }
 
         List<ShowtimeDtos.ScheduleDateResponse> dates =
@@ -124,15 +125,13 @@ public class ShowtimeService {
 
         for (var entry : byDate.entrySet()) {
 
-            var group = new ShowtimeDtos.ShowtimeGroupResponse(
-                    "2D",
-                    "PHỤ ĐỀ",
-                    entry.getValue()
-            );
+            List<ShowtimeDtos.ShowtimeGroupResponse> groups = entry.getValue().entrySet().stream()
+                    .map(byFormat -> new ShowtimeDtos.ShowtimeGroupResponse(byFormat.getKey(), "PHỤ ĐỀ", byFormat.getValue()))
+                    .toList();
 
             dates.add(new ShowtimeDtos.ScheduleDateResponse(
                     entry.getKey(),
-                    List.of(group)
+                    groups
             ));
         }
 

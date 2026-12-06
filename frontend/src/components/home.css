@@ -183,3 +183,15 @@
   .cinema-home .movies-section .section-heading > .movie-switch { grid-column: 1; justify-self: center; max-width: 100%; }
   .cinema-home .movies-section .section-heading > .text-link { grid-column: 1; }
 }
+
+/* Mua vé nhanh: một hàng chọn Phim → Rạp → Ngày → Suất ngay dưới banner. */
+.quick-booking { position: relative; z-index: 2; margin-top: -34px; margin-bottom: 8px; }
+.quick-booking-card { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; background: #fff; border: 1px solid var(--line, #d7e9e4); border-radius: 14px; padding: 18px 20px 12px; box-shadow: 0 14px 34px #15332914; }
+.quick-booking-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 6px 10px 0; font-size: 17px; white-space: nowrap; color: var(--ink, #163e38); }
+.quick-booking-card label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--muted, #4c6b64); }
+.quick-booking-card select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line, #d7e9e4); border-radius: 8px; background: #f7fbfa; color: var(--ink, #163e38); font: inherit; font-size: 14px; }
+.quick-booking-card select:disabled { opacity: .6; }
+.quick-booking-card .button { min-height: 42px; white-space: nowrap; }
+.quick-booking-status { grid-column: 1 / -1; min-height: 18px; margin: 0; font-size: 12px; color: var(--muted, #4c6b64); }
+@media (max-width: 1100px) { .quick-booking-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quick-booking-card h2, .quick-booking-card .button { grid-column: 1 / -1; } .quick-booking { margin-top: 18px; } }
+@media (max-width: 560px) { .quick-booking-card { grid-template-columns: 1fr; padding: 16px; } }

@@ -8,4 +8,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     @Override
     Optional<Payment> findById(Long id);
+
+    java.util.List<Payment> findByOrderIdOrderById(Long orderId);
 }

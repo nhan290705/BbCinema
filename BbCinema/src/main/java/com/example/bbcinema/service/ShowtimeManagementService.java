@@ -24,6 +24,9 @@ public class ShowtimeManagementService {
     static final int CLEANING_MINUTES = 15;
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.context.ApplicationEventPublisher events;
+    /** Absent in slices that do not load bookings; cancelling a sold showtime is then refused as before. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<RefundService> refunds;
 
     record CustomerNotice(Long showtimeId, String description) {}
 
@@ -106,15 +109,24 @@ public class ShowtimeManagementService {
         // Always lock both old/new rooms in ID order when moving a scheduled showtime.
         for (Long roomId : new TreeSet<>(List.of(oldRoomId, body.auditoriumId()))) lockedRooms.put(roomId, lockRoom(roomId));
         Showtime showtime = lockedShowtime(id, oldRoomId);
-        if (showtime.getStatus() != ShowtimeStatus.SCHEDULED) throw conflict("Chỉ sửa suất đang ở trạng thái SCHEDULED");
+        // Suất đang mở bán vẫn sửa được khi chưa có vé/ghế đang giữ: phòng và suất đã bị khóa ở trên
+        // (cùng thứ tự khóa với BookingService) nên không khách nào chen vào giữ ghế trong lúc sửa.
+        boolean onSale = showtime.getStatus() == ShowtimeStatus.OPEN_FOR_SALE;
+        if (!onSale && showtime.getStatus() != ShowtimeStatus.SCHEDULED) {
+            throw conflict("Chỉ sửa được suất đã lên lịch hoặc đang mở bán");
+        }
         requireNoBookings(id);
         requireFuture(body.startTime());
         Auditorium room = lockedRooms.get(body.auditoriumId());
         Movie movie = movie(body.movieId());
         requireResources(movie, room, body.cinemaId());
         LocalDateTime end = endTime(movie, body.startTime());
-        Map<Integer, SeatType> types = physicalTypes(roomSeats(room.getId()));
+        List<Seat> layout = roomSeats(room.getId());
+        Map<Integer, SeatType> types = physicalTypes(layout);
         validatePrices(body.prices(), types);
+        if (onSale && layout.stream().noneMatch(s -> s.getStatus() == SeatStatus.AVAILABLE)) {
+            throw conflict("Phòng chưa có ghế hoạt động để mở bán");
+        }
         requireNoOverlap(room.getId(), body.startTime(), end, id);
         List<ShowtimePrice> existing = priceRows(id);
         var previousStart = showtime.getStartTime();
@@ -125,13 +137,14 @@ public class ShowtimeManagementService {
         return response(showtime, savePrices(showtime, body.prices(), types, existing));
     }
 
+    /** Dời giờ suất đã có vé (cùng phòng, cùng phim): Quản lý rạp làm trực tiếp, khách nhận thông báo đổi giờ. */
     @Transactional
-    public void applyApprovedReschedule(Long id, Long cinemaId, LocalDateTime expected, LocalDateTime start) {
+    public ShowtimeResponse reschedule(Long id, Long cinemaId, LocalDateTime expected, LocalDateTime start) {
         long roomId = auditoriumId(id);
         Auditorium room = lockRoom(roomId);
         Showtime showtime = lockedShowtime(id, roomId);
         if (!room.getCinema().getId().equals(cinemaId) || !showtime.getStartTime().equals(expected)) {
-            throw conflict("Suất chiếu đã thay đổi. Hãy gửi đề xuất mới");
+            throw conflict("Suất chiếu vừa được thay đổi; vui lòng tải lại");
         }
         if (!showtime.getStartTime().isAfter(now()) ||
                 (showtime.getStatus() != ShowtimeStatus.SCHEDULED && showtime.getStatus() != ShowtimeStatus.OPEN_FOR_SALE)) {
@@ -145,6 +158,7 @@ public class ShowtimeManagementService {
         showtime.setEndTime(end);
         showtimes.save(showtime);
         events.publishEvent(new CustomerNotice(id, "Suất chiếu đã đổi giờ sang " + start.toString().replace('T', ' ')));
+        return response(showtime, priceRows(id));
     }
 
     @Transactional
@@ -170,12 +184,16 @@ public class ShowtimeManagementService {
             if (layout.stream().noneMatch(s -> s.getStatus() == SeatStatus.AVAILABLE)) throw conflict("Phòng chưa có ghế hoạt động để mở bán");
             requireNoOverlap(roomId, showtime.getStartTime(), showtime.getEndTime(), id);
         } else if (next == ShowtimeStatus.CANCELLED) {
-            requireNoBookings(id);
+            if (!now().isBefore(showtime.getEndTime())) throw conflict("Suất chiếu đã kết thúc nên không thể hủy");
+            if (refundService() == null) requireNoBookings(id);
         } else if (next == ShowtimeStatus.COMPLETED) {
             if (now().isBefore(showtime.getEndTime())) throw conflict("Chỉ đánh dấu hoàn thành sau giờ kết thúc");
         }
         showtime.setStatus(next);
         if (next == ShowtimeStatus.CANCELLED) {
+            // Every sold ticket is refunded in full and its buyer told; the notice then reaches no one else.
+            RefundService refundService = refundService();
+            if (refundService != null) refundService.showtimeCancelled(showtime);
             events.publishEvent(new CustomerNotice(id, "Suất chiếu đã bị hủy."));
         }
         return response(showtimes.save(showtime), currentPrices);
@@ -187,6 +205,7 @@ public class ShowtimeManagementService {
         showtime.setStartTime(body.startTime());
         showtime.setEndTime(end);
         showtime.setBasePrice(body.basePrice());
+        showtime.setFormat(TicketPricing.normalizeFormat(body.format()));
     }
 
     private List<ShowtimePrice> savePrices(Showtime showtime, List<PriceInput> input,
@@ -254,18 +273,20 @@ public class ShowtimeManagementService {
         requireNoOverlap(room.getId(), start, endTime(film, start), 0L);
     }
 
-    void checkRescheduleSlot(Showtime showtime, LocalDateTime start) {
-        requireFuture(start);
-        requireNoOverlap(showtime.getAuditorium().getId(), start, endTime(showtime.getMovie(), start), showtime.getId());
-    }
-
     private void requireNoOverlap(Long roomId, LocalDateTime start, LocalDateTime end, Long excludeId) {
         if (showtimes.hasOverlap(roomId, start.minusMinutes(CLEANING_MINUTES), end.plusMinutes(CLEANING_MINUTES), excludeId)) {
             throw conflict("Trùng lịch phòng chiếu hoặc không đủ 15 phút dọn phòng giữa hai suất. Hãy chọn giờ hoặc phòng khác.");
         }
     }
+    private RefundService refundService() { return refunds == null ? null : refunds.getIfAvailable(); }
+
+    /** Suất đã có vé hoặc ghế đang được giữ. */
+    public boolean hasBookings(Long id) {
+        return tickets.existsByShowtimeId(id) || holds.existsByShowtimeIdAndStatusAndExpiresAtAfter(id, HoldStatus.HOLDING, now());
+    }
+
     private void requireNoBookings(Long id) {
-        if (tickets.existsByShowtimeId(id) || holds.existsByShowtimeIdAndStatusAndExpiresAtAfter(id, HoldStatus.HOLDING, now())) {
+        if (hasBookings(id)) {
             throw conflict("Suất đã có vé hoặc ghế đang giữ; cần xử lý đặt vé trước khi sửa/hủy");
         }
     }
@@ -293,7 +314,8 @@ public class ShowtimeManagementService {
                 .map(p -> new PriceResponse(p.getSeatType().getId(), p.getSeatType().getTypeName(), p.getSeatType().getSeatSpan(), p.getPrice())).toList();
         return new ShowtimeResponse(s.getId(), movie.getId(), movie.getTitle(), movie.getPosterUrl(), scheduledDuration,
                 movie.getAgeRating(), room.getCinema().getId(), room.getCinema().getCinemaName(), room.getId(), room.getName(),
-                s.getStartTime(), s.getEndTime(), s.getBasePrice(), s.getStatus(), mapped);
+                s.getStartTime(), s.getEndTime(), s.getBasePrice(), s.getStatus(), mapped,
+                s.getFormat() == null ? TicketPricing.DEFAULT_FORMAT : s.getFormat());
     }
     private static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
     private static ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }

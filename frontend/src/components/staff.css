@@ -152,10 +152,13 @@
   max-width: 100%;
   height: auto;
 }
+/* Ảnh vé để in: ẩn trên màn hình, chỉ hiện khi in. */
+.staff-print { display: none; margin: 0; }
 @media print {
   body.staff-printing * { visibility: hidden; }
   body.staff-printing .staff-print, body.staff-printing .staff-print * { visibility: visible; }
-  body.staff-printing .staff-print { position: absolute; inset: 0 0 auto; padding: 18px; }
+  body.staff-printing .staff-print { display: block; position: absolute; inset: 0 0 auto; padding: 18px; }
+  body.staff-printing .staff-print img { display: block; width: 100%; max-width: 180mm; height: auto; }
 }
 
 .staff-identity {
@@ -164,7 +167,7 @@
   gap: 14px;
 }
 
-.staff-print .cinema-logo-ticket {
+.staff-receipt .cinema-logo-ticket {
   margin-bottom: 10px;
 }
 

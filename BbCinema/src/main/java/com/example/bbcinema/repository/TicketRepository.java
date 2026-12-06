@@ -10,6 +10,14 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     java.util.List<Ticket> findByOrderIdOrderById(Long orderId);
 
+    /** Locks an order's tickets so a check-in cannot slip in while they are being refunded. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from Ticket t where t.order.id = :orderId order by t.id")
+    java.util.List<Ticket> lockByOrderId(@org.springframework.data.repository.query.Param("orderId") Long orderId);
+
+    @org.springframework.data.jpa.repository.Query("select distinct t.order.id from Ticket t where t.showtime.id = :showtimeId")
+    java.util.List<Long> findOrderIdsByShowtimeId(@org.springframework.data.repository.query.Param("showtimeId") Long showtimeId);
+
     boolean existsByShowtimeId(Long showtimeId);
 
     boolean existsBySeatAuditoriumId(Long auditoriumId);

@@ -130,6 +130,7 @@ public class StaffOperations {
         if (demo && (!demoMode || !demoCheckIn)) return denied("DEMO_ONLY", "Vé mô phỏng chỉ kiểm trong chế độ demo");
         if (!demo && demoMode) return denied("LIVE_ONLY", "Tắt chế độ demo để kiểm vé tại quầy");
         if (show.getStatus() == ShowtimeStatus.CANCELLED) return denied("CANCELLED", "Suất chiếu đã bị hủy");
+        if (order.getPaymentStatus() == PaymentStatus.REFUNDED) return denied("REFUNDED", "Đơn đã được hoàn tiền");
         if (order.getPaymentStatus() != PaymentStatus.PAID) return denied("UNPAID", "Đơn chưa thanh toán");
         var now = LocalDateTime.now(clock);
         String scanCode = orderId == null ? ticket.getTicketCode() : order.getOrderCode();
@@ -205,6 +206,17 @@ public class StaffOperations {
         return describe(order);
     }
 
+    /** Ảnh vé PNG để in tại quầy: cùng mẫu với vé khách tải về và vé gửi qua email (TicketImage). */
+    @Transactional(readOnly = true)
+    public byte[] ticketImage(String email, String code) {
+        Scope scope = scope(email, "STAFF");
+        Order order = orderFor(scope, code, false);
+        requirePaid(order);
+        Showtime showtime = showtimeFor(order);
+        if (showtime == null) throw missing("Đơn chưa có thông tin suất chiếu");
+        return messages.ticketImage(order, showtime);
+    }
+
     private Order orderFor(Scope scope, String code, boolean lock) {
         Long id = em.createQuery("""
                 select o.id from Order o where o.cinema.id = :cinema and
@@ -241,6 +253,7 @@ public class StaffOperations {
     }
 
     private static void requirePaid(Order order) {
+        if (order.getPaymentStatus() == PaymentStatus.REFUNDED) throw conflict("Đơn đã được hoàn tiền, vé không còn hiệu lực");
         if (order.getPaymentStatus() != PaymentStatus.PAID) throw conflict("Chỉ xử lý đơn đã thanh toán");
     }
 

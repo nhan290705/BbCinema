@@ -2,6 +2,8 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
+  // Tên loại ghế hiển thị bằng tiếng Việt (mã STANDARD/VIP/COUPLE vẫn giữ nguyên trong dữ liệu).
+  const seatLabel = (name) => ({ STANDARD: "Ghế thường", VIP: "Ghế VIP", COUPLE: "Ghế đôi" })[name] || name;
   const state = { user: null, provinces: [], cinemas: [], rooms: [], types: [], map: null, selectedSeat: null, epoch: 0 };
   const statusNames = { ACTIVE: "Hoạt động", MAINTENANCE: "Bảo trì", ARCHIVED: "Ngừng hoạt động", INACTIVE: "Ngừng hoạt động", AVAILABLE: "Hoạt động", BROKEN: "Hỏng", BLOCKED: "Khóa", AISLE: "Lối đi" };
   const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
@@ -119,12 +121,32 @@
 
   function renderTypes() {
     const previous = $("default-seat-type").value;
-    setOptions($("default-seat-type"), state.types, "Chọn loại ghế", (t) => `${t.typeName} · mã ${t.id}`);
+    setOptions($("default-seat-type"), state.types, "Chọn loại ghế", (t) => `${seatLabel(t.typeName)} · mã ${t.id}`);
     $("default-seat-type").value = state.types.some((t) => String(t.id) === previous) ? previous : String(state.types.find((t) => t.typeName === "STANDARD")?.id || "");
     $("seat-type-list").replaceChildren();
+    const labels = { STANDARD: "Ghế thường", VIP: "Ghế VIP", COUPLE: "Ghế đôi" };
     for (const type of state.types) {
       const item = document.createElement("li");
-      item.textContent = `Mã ${type.id}: ${type.typeName} · ${type.seatSpan} ô · phụ thu ${money.format(type.defaultSurcharge)}`;
+      const text = document.createElement("span");
+      text.textContent = `Mã ${type.id}: ${labels[type.typeName] ? `${labels[type.typeName]} (${type.typeName})` : type.typeName} · ${type.seatSpan} ô · phụ thu ${money.format(type.defaultSurcharge)}`;
+      item.append(text);
+      if (state.user?.role === "ADMIN") {
+        // Sửa phụ thu tại chỗ; chỉ ảnh hưởng các suất tạo/tính giá sau này, giá suất đã tạo giữ nguyên.
+        const form = document.createElement("form"); form.className = "surcharge-form";
+        const input = document.createElement("input"); input.type = "number"; input.min = "0"; input.max = "9999999999.99"; input.step = "1000"; input.required = true;
+        input.value = Number(type.defaultSurcharge); input.setAttribute("aria-label", `Phụ thu ${type.typeName}`);
+        const save = document.createElement("button"); save.type = "submit"; save.className = "secondary"; save.textContent = "Lưu phụ thu";
+        form.append(input, save);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          void run(async () => {
+            const updated = await api(`/api/seat-types/${type.id}`, "PUT", { defaultSurcharge: Number(input.value) });
+            state.types = state.types.map((t) => t.id === updated.id ? updated : t); renderTypes(); window.BbcinemaSeatEditor?.refreshTypes(state.types);
+            notify(`Đã cập nhật phụ thu ${updated.typeName}: ${money.format(updated.defaultSurcharge)}. Giá các suất đã tạo không đổi.`);
+          }, save);
+        });
+        item.append(form);
+      }
       $("seat-type-list").append(item);
     }
   }
@@ -262,7 +284,7 @@
       button.style.gridColumn = `${seat.gridX + 2} / span ${seat.widthUnits || seat.seatSpan}`; button.style.gridRow = seat.gridY + 2;
       button.style.height = `${settings.seatHeight}px`; button.style.minHeight = "0";
       button.textContent = seat.status === "AISLE" ? "·" : `${seat.rowLabel}${seat.colNumber}`;
-      button.title = `${seat.rowLabel}${seat.colNumber} · ${seat.seatTypeName} · ${statusNames[seat.status] || seat.status}`;
+      button.title = `${seat.rowLabel}${seat.colNumber} · ${seatLabel(seat.seatTypeName)} · ${statusNames[seat.status] || seat.status}`;
       button.setAttribute("aria-label", button.title); button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => selectSeat(seat, button));
       fragment.append(button);
@@ -274,7 +296,7 @@
     state.selectedSeat = seat;
     $("seat-grid").querySelectorAll(".seat").forEach((item) => { item.classList.remove("selected"); item.setAttribute("aria-pressed", "false"); });
     button.classList.add("selected"); button.setAttribute("aria-pressed", "true");
-    $("seat-details").textContent = `Ghế ${seat.rowLabel}${seat.colNumber} · ${seat.seatTypeName} · ${seat.seatSpan} ô · ${statusNames[seat.status] || seat.status} · Phụ thu ${money.format(seat.defaultSurcharge)}`;
+    $("seat-details").textContent = `Ghế ${seat.rowLabel}${seat.colNumber} · ${seatLabel(seat.seatTypeName)} · ${seat.seatSpan} ô · ${statusNames[seat.status] || seat.status} · Phụ thu ${money.format(seat.defaultSurcharge)}`;
     $("seat-status-form").elements.status.value = seat.status;
     $("save-seat").disabled = state.user?.role !== "ADMIN";
   }
@@ -314,7 +336,8 @@
     const room = await api(`/api/cinemas/${requireCinema()}/auditoriums${query}`, "POST", { ...data, totalRows: Number(data.totalRows), totalCols: Number(data.totalCols) });
     if (proposal) { location.assign("/admin-catalog-approvals.html"); return; }
     form.reset();
-    notify(`Đã gửi phòng chiếu cho quản lý duyệt · yêu cầu #${room.id}.`);
+    await loadRooms(String(room.targetId));
+    notify(`Đã thêm phòng chiếu #${room.targetId}. Tiếp theo hãy tạo sơ đồ ghế.`);
   });
   bindForm("seat-type-form", async (data, form) => {
     await api("/api/seat-types", "POST", { ...data, seatSpan: Number(data.seatSpan), defaultSurcharge: Number(data.defaultSurcharge) });

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BBCinema · Sơ đồ phòng chiếu</title>
+  <link rel="icon" type="image/png" href="/images/bb-cinema-logo.png">
+  <link rel="stylesheet" href="/cinema-management.css">
+  <link rel="stylesheet" href="/seat-layout-editor.css">
+  <link rel="stylesheet" href="/brand.css">
+  <script src="/seat-layout-editor.js" defer></script>
+  <script src="/manager-seat-layout.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/manager/operations#rooms"><span class="brand-logo"><img src="/images/bb-cinema-logo.png" alt="Bbcinema" width="2000" height="2000"></span></a><div class="account"><span id="account-label">Quản lý rạp</span><a class="quiet" href="/manager/operations#rooms">← Quay lại Phòng và ghế</a></div></header>
+  <main>
+    <div class="page-heading"><div><p class="eyebrow">QUẢN LÝ RẠP</p><h1>Sơ đồ phòng chiếu</h1><p>Chọn phòng của rạp để chỉnh từng vị trí: loại ghế, ghế đôi, lối đi, ô trống, nhãn hàng và số ghế.</p></div></div>
+    <div id="message" class="message error" role="alert" hidden></div>
+    <section class="card filters" aria-label="Chọn phòng"><label>Phòng chiếu<select id="room-select"><option value="">Chọn phòng chiếu</option></select></label></section>
+    <section class="card map-card">
+      <p class="help">Phòng đã có suất sắp chiếu hoặc đã từng bán vé chỉ đổi được tình trạng ghế (hỏng, khóa) và cách hiển thị, để vé đã bán luôn đúng ghế. Muốn đổi bố trí, dùng “Nhân bản sang phòng mới” rồi chỉnh trên phòng mới. Loại ghế mới do Admin tạo.</p>
+      <div id="seat-layout-editor" hidden></div>
+    </section>
+  </main>
+</body>
+</html>

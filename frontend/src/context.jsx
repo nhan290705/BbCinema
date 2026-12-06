@@ -21,7 +21,7 @@ export function useRoute() {
 }
 
 export function CinemaProvider({ children }) {
-  const [preference, setPreference] = useState(() => ['/home', '/admin/banners', '/staff', '/manager/operations', '/admin/schedule-proposals'].includes(location.pathname) ? 'live' : new URLSearchParams(location.search).get('mode') === 'demo' ? 'demo' : readLocal('mode', 'live'))
+  const [preference, setPreference] = useState(() => ['/home', '/admin/banners', '/staff', '/manager/operations'].includes(location.pathname) ? 'live' : new URLSearchParams(location.search).get('mode') === 'demo' ? 'demo' : readLocal('mode', 'live'))
   const [mode, setMode] = useState('loading')
   const [loading, setLoading] = useState(true)
   const [connectionError, setConnectionError] = useState('')
@@ -79,7 +79,7 @@ export function CinemaProvider({ children }) {
   }, [cinemas, cinemaId])
   useEffect(() => { if (cinemaId) writeLocal('cinema', cinemaId) }, [cinemaId])
   useEffect(() => {
-    if (mode !== 'live' || !user || !cinemaId || !cinemas.some(cinema => String(cinema.id) === String(cinemaId))) return
+    if (mode !== 'live' || !cinemaId || !cinemas.some(cinema => String(cinema.id) === String(cinemaId))) return
     let controller
     const refresh = async () => {
       controller?.abort()
@@ -161,6 +161,12 @@ export function CinemaProvider({ children }) {
     if (mode === 'live' && user && user.role !== 'CUSTOMER') {
       throw new Error('Đăng nhập bằng tài khoản khách hàng để đặt vé.')
     }
+    if (mode === 'live' && !user) {
+      // Khách vãng lai được xem lịch; đến lúc chọn ghế mới cần đăng nhập, xong quay lại đúng phim này.
+      notify('Vui lòng đăng nhập để chọn ghế và đặt vé.')
+      requireLogin(`/movie/${movie.id}`)
+      return
+    }
     if (mode === 'live' && user?.role !== 'CUSTOMER') {
       notify('Chức năng đặt vé trực tuyến dành cho tài khoản khách hàng.', 'error')
       return
@@ -187,7 +193,8 @@ export function CinemaProvider({ children }) {
 
   const holdSeats = async (selectedSeatIds) => {
     if (!booking || remainingSeconds(booking) <= 0) throw new Error('Phiên đã hết hạn. Vui lòng chọn lại suất chiếu.')
-    if (booking.mode === 'live') return applySession(await api.seats(booking.sessionId, selectedSeatIds))
+    // Đổi ghế làm báo giá và điểm đã dùng trước đó không còn đúng: bỏ để bước sau báo giá lại.
+    if (booking.mode === 'live') return applySession(await api.seats(booking.sessionId, selectedSeatIds), { ...booking, quote: null, points: 0 })
     const next = { ...booking, selectedSeatIds, holdExpiresAt: booking.holdExpiresAt || new Date(Math.min(Date.now() + 300000, parseTime(booking.sessionExpiresAt).getTime())).toISOString() }
     setBooking(next)
     return next

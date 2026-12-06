@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
-const adminPage = { '/admin/banners': 'banners', '/admin/schedule-proposals': 'schedule-proposals' }[location.pathname]
+const adminPage = { '/admin/banners': 'banners' }[location.pathname]
 if (adminPage) {
   document.body.classList.add('admin-workspace')
   document.body.dataset.adminPage = adminPage

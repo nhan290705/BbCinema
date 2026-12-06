@@ -26,8 +26,9 @@
 .customer-shell .pill-tabs { background: #eaf7f4; }
 .customer-shell .pill-tabs > :is(button, a) { color: #3c635a; }
 .customer-shell .pill-tabs .active { color: var(--ink); }
-.customer-shell .button-primary { background: var(--customer-mint); border-color: #7bd2c6; color: #123f35; }
-.customer-shell .button-primary:hover { background: #84dfd2; border-color: #63c8b9; }
+/* Nút chính dùng màu xanh ngọc đặc như trang Quản lý và Admin để nổi bật hơn nền bạc hà nhạt. */
+.customer-shell .button-primary { background: var(--teal); border-color: var(--teal); color: #073c36; }
+.customer-shell .button-primary:hover { background: #17c8bd; border-color: #17c8bd; }
 .customer-shell .button-ticket,
 .customer-shell .hero-buttons > .button-primary {
   background: #edf8f5;
@@ -52,6 +53,22 @@
     transform: none;
   }
 }
+
+/* Chữ phụ: các màu xám xanh trong App.css chỉ đạt tương phản khoảng 2,2–3,9 : 1 trên nền sáng.
+   Dùng chung --muted (khoảng 6 : 1) cho dễ đọc; giữ nguyên màu của mục đang chọn và nhãn cảnh báo. */
+.customer-shell :is(
+  .cinema-trigger small, .movie-meta, .membership-copy p, .membership-copy small, .result-count,
+  .breadcrumbs span, .detail-info .original-title, .detail-meta span:not(.age-badge), .genre-tags > span, .detail-credits dt,
+  .detail-info .movie-description, .date-tabs > button:not(.active) > span, .showtime-format span, .time-button span,
+  .schedule-note, .detail-bottom-note p, .cinema-card-body p, .cinema-tags span, .offers-footer p,
+  .faq-list details > p, .support-bottom p, .modal-copy, .account-nav > a:not(.active), .account-nav > button,
+  .booking-back, .booking-step-heading p, .cinema-screen span, .seat-row-label, .seat-legend > span, .seat-tip p,
+  .summary-movie span:not(.age-badge), .summary-details > dt, .summary-details > dd > small, .no-seat, .summary-prices span,
+  .summary-total small, .summary-help, .schedule-location small, .hold-timer:not(.urgent) > span
+) { color: var(--muted); }
+.customer-shell .date-tabs > button.active > span { color: var(--teal-dark); }
+/* App.css đặt màu này kèm !important nên cần !important để ghi đè. */
+.customer-shell .selected-seat-labels > .no-seat { color: var(--muted) !important; }
 
 .customer-shell .movie-card h3 {
   font-size: clamp(17px, 1.55vw, 20px);
@@ -137,3 +154,24 @@
 }
 
 .checkout-terms-content h2 { font-size: 1.05rem; }
+
+.membership-panel { margin-bottom: 24px; }
+.membership-panel h3 { font-size: 16px; font-weight: 600; margin: 24px 0 10px; }
+.membership-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin: 8px 0 18px; }
+.membership-summary strong { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.5px; }
+.membership-tier { color: #13594e; }
+.membership-progress { height: 8px; border-radius: 999px; background: var(--line, #d7e9e4); overflow: hidden; margin-bottom: 10px; }
+.membership-progress > span { display: block; height: 100%; background: #4fb8a8; border-radius: inherit; }
+.membership-history { list-style: none; margin: 0 0 12px; padding: 0; }
+.membership-history li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, #d7e9e4); }
+.membership-history li span { display: flex; flex-direction: column; gap: 2px; }
+.membership-history small { color: var(--muted); font-size: 13px; }
+.membership-history strong { color: #1b7a52; white-space: nowrap; }
+.membership-history strong.negative { color: #b3402f; }
+.points-panel .promo-form { flex-wrap: wrap; }
+.points-panel .promo-form > input { text-transform: none; max-width: 200px; }
+.points-panel .muted strong { color: var(--ink); }
+
+/* Ảnh chụp món bắp nước (cột image_url): phủ kín khung, giữ tỉ lệ khung của hình vẽ cũ. */
+.combo-art.combo-photo { padding: 0; background: #edf5e7; }
+.combo-photo img { display: block; width: 100%; aspect-ratio: 260 / 185; object-fit: cover; }

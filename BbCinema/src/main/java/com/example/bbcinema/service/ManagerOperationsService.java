@@ -6,6 +6,9 @@ import com.example.bbcinema.dto.CinemaDtos.GenerateSeatsRequest;
 import com.example.bbcinema.dto.ShowtimeDtos.ShowtimeRequest;
 import com.example.bbcinema.dto.ShowtimeDtos.ShowtimeResponse;
 import com.example.bbcinema.dto.ShowtimeDtos.PriceInput;
+import com.example.bbcinema.dto.SeatLayoutDtos.CopyLayoutRequest;
+import com.example.bbcinema.dto.SeatLayoutDtos.LayoutResponse;
+import com.example.bbcinema.dto.SeatLayoutDtos.SaveLayoutRequest;
 import com.example.bbcinema.enums.*;
 import com.example.bbcinema.model.booking.*;
 import com.example.bbcinema.model.cinema.*;
@@ -30,31 +33,32 @@ import java.util.*;
 @Service
 @Transactional
 public class ManagerOperationsService {
-    private static final String PROPOSAL = "SHOWTIME_RESCHEDULE";
     private final UserRepository users;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final ShowtimeManagementService showtimeManagement;
     private final AuthService accounts;
     private final CinemaManagementService cinemaManagement;
+    private final SeatLayoutService seatLayouts;
 
     @PersistenceContext
     private EntityManager em;
 
     public ManagerOperationsService(UserRepository users, ObjectMapper mapper, Clock clock, ShowtimeManagementService showtimeManagement,
-                                    AuthService accounts, CinemaManagementService cinemaManagement) {
+                                    AuthService accounts, CinemaManagementService cinemaManagement, SeatLayoutService seatLayouts) {
         this.users = users;
         this.mapper = mapper;
         this.clock = clock;
         this.showtimeManagement = showtimeManagement;
         this.accounts = accounts;
         this.cinemaManagement = cinemaManagement;
+        this.seatLayouts = seatLayouts;
     }
 
     private record Scope(User actor, Cinema cinema) { Long id() { return cinema.getId(); } }
     public record Screening(Long id, Long movieId, String film, Long roomId, String room, LocalDateTime start,
                             LocalDateTime end, ShowtimeStatus status, long capacity, long sold, long checkedIn,
-                            long assignedStaff, List<String> alerts) {}
+                            long assignedStaff, List<String> alerts, BigDecimal basePrice, String format) {}
     public record Room(Long id, String name, AuditoriumStatus status, long available, long blocked, long broken,
                        int rows, int cols) {}
     public record SeatItem(Long id, String label, SeatStatus status) {}
@@ -81,11 +85,12 @@ public class ManagerOperationsService {
                             BigDecimal amount, BigDecimal products, BigDecimal discount, boolean simulated) {}
     public record Report(List<ReportRow> rows, long tickets, long capacity, long checkedIn, long occupancyPercent,
                          BigDecimal cash, BigDecimal otherRevenue, BigDecimal simulated, BigDecimal comboSubtotal,
-                         BigDecimal simulatedComboSubtotal) {}
+                         BigDecimal simulatedComboSubtotal, RefundSummary refunds) {}
+    /** Refunds made in the period: refunded orders leave the revenue rows; the fees kept are listed here. */
+    public record RefundSummary(long orders, BigDecimal refunded, BigDecimal retainedFees, List<RefundRow> rows) {}
+    public record RefundRow(String code, String kind, int percent, BigDecimal amount, BigDecimal fee, String method,
+                            String reason, String requestedBy, LocalDateTime createdAt) {}
     public record Entry(Long id, String actor, String action, String entity, Long entityId, LocalDateTime time, String detail) {}
-    public record Proposal(Long id, Long showtimeId, String cinema, String film, String room,
-                           String oldStart, String newStart, String reason, String submittedBy,
-                           ApprovalStatus status, String review, String reviewedBy, LocalDateTime createdAt) {}
     public record EmployeeView(Long id, String name, String email, String phone, String status, String position,
                                LocalDateTime createdAt) {}
     public record EmployeeActivity(LocalDateTime time, String kind, String details, String reference, BigDecimal amount) {}
@@ -124,7 +129,7 @@ public class ManagerOperationsService {
                 select p.paidAt, p.amount from Order o join Payment p on p.order.id = o.id
                 where o.cinema.id = :cinema and o.paymentStatus = :paid and p.status = 'SUCCESS'
                     and p.paidAt >= :from and p.paidAt < :to
-                    and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                    and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 """, Object[].class).setParameter("cinema", scope.id()).setParameter("paid", PaymentStatus.PAID)
                 .setParameter("from", firstOfMonth.atStartOfDay()).setParameter("to", firstOfMonth.plusMonths(1).atStartOfDay())
                 .getResultList().forEach(row -> {
@@ -147,7 +152,7 @@ public class ManagerOperationsService {
                 from Order o join Payment p on p.order.id = o.id left join o.customer customer
                 where o.cinema.id = :cinema and o.paymentStatus = :paid and p.status = 'SUCCESS'
                     and p.paidAt >= :from and p.paidAt < :to
-                    and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                    and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 """, Object[].class).setParameter("cinema", scope.id()).setParameter("paid", PaymentStatus.PAID)
                 .setParameter("from", from.atStartOfDay()).setParameter("to", to.atStartOfDay()).getResultList()) {
             total = total.add((BigDecimal) row[0]);
@@ -242,7 +247,7 @@ public class ManagerOperationsService {
                 select p.paidAt, o.orderCode, o.orderChannel, p.amount from Order o join Payment p on p.order.id = o.id
                 where o.staff.id = :employee and o.cinema.id = :cinema and o.paymentStatus = :paid and p.status = 'SUCCESS'
                     and p.paidAt >= :from and p.paidAt < :to
-                    and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                    and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 order by p.paidAt desc
                 """, Object[].class).setParameter("employee", id).setParameter("cinema", scope.id())
                 .setParameter("paid", PaymentStatus.PAID).setParameter("from", from.atStartOfDay())
@@ -270,17 +275,65 @@ public class ManagerOperationsService {
         Scope scope = manager(email);
         if (!scope.id().equals(request.cinemaId())) throw missing("Không thể tạo suất ngoài rạp được phân công");
         room(scope, request.auditoriumId(), false);
-        List<PriceInput> prices = em.createQuery("""
-                select distinct s.seatType from Seat s where s.auditorium.id = :room and s.status <> :aisle order by s.seatType.id
-                """, SeatType.class).setParameter("room", request.auditoriumId()).setParameter("aisle", SeatStatus.AISLE)
-                .getResultList().stream().map(type -> new PriceInput(type.getId(), request.basePrice().add(
-                        type.getDefaultSurcharge() == null ? BigDecimal.ZERO : type.getDefaultSurcharge()))).toList();
         var managerRequest = new ShowtimeRequest(request.movieId(), scope.id(), request.auditoriumId(), request.startTime(),
-                request.basePrice(), prices);
+                request.basePrice(), roomPrices(request.auditoriumId(), request.basePrice()), request.format());
         var created = showtimeManagement.createShowtime(managerRequest);
         audit(scope, "CREATE_SHOWTIME", "Showtime", created.id(), Map.of("movie", created.movieTitle(), "room", created.auditoriumName(),
                 "start", created.startTime().toString()));
         return created;
+    }
+
+    /**
+     * Quản lý sửa thẳng suất của rạp mình (không qua Admin duyệt). Suất chưa có vé/ghế giữ: đổi được phim, phòng, giờ, giá.
+     * Suất đã có vé hoặc ghế đang giữ: chỉ dời giờ trong cùng phòng, bắt buộc có lý do, khách nhận thông báo đổi giờ.
+     */
+    public ShowtimeResponse editShowtime(String email, Long id, Long movieId, Long roomId, LocalDateTime start,
+                                         BigDecimal basePrice, String format, String reason) {
+        Scope scope = manager(email);
+        Object[] current = em.createQuery("""
+                select s.movie.id, s.auditorium.id, s.startTime, s.basePrice, s.format from Showtime s
+                where s.id = :id and s.auditorium.cinema.id = :cinema
+                """, Object[].class).setParameter("id", id).setParameter("cinema", scope.id()).getResultList().stream().findFirst()
+                .orElseThrow(() -> missing("Không tìm thấy suất chiếu tại rạp này"));
+        room(scope, roomId, false);
+        Long oldRoom = (Long) current[1];
+        LocalDateTime oldStart = (LocalDateTime) current[2];
+        BigDecimal oldPrice = (BigDecimal) current[3];
+        String oldFormat = TicketPricing.normalizeFormat((String) current[4]);
+        String why = reason == null ? "" : reason.trim();
+        ShowtimeResponse saved;
+        if (showtimeManagement.hasBookings(id)) {
+            boolean sameFormat = format == null || TicketPricing.normalizeFormat(format).equals(oldFormat);
+            if (!movieId.equals(current[0]) || !roomId.equals(oldRoom) || !sameFormat
+                    || (basePrice != null && basePrice.compareTo(oldPrice) != 0)) {
+                throw conflict("Suất đã có vé hoặc ghế đang giữ nên chỉ dời được giờ trong cùng phòng; không đổi phim, phòng, định dạng hay giá");
+            }
+            if (start.equals(oldStart)) throw bad("Giờ mới trùng giờ hiện tại của suất");
+            if (why.isEmpty()) throw bad("Suất đã có vé: hãy nhập lý do dời giờ (khách sẽ nhận thông báo)");
+            saved = showtimeManagement.reschedule(id, scope.id(), oldStart, start);
+        } else {
+            BigDecimal price = basePrice == null ? oldPrice : basePrice;
+            // Chỉ kéo đổi giờ/phim trong cùng phòng thì giữ nguyên bảng giá đang có; đổi phòng hoặc nhập giá mới thì tính lại như khi tạo suất.
+            List<PriceInput> prices = basePrice == null && roomId.equals(oldRoom) ? currentPrices(id) : roomPrices(roomId, price);
+            saved = showtimeManagement.updateShowtime(id, new ShowtimeRequest(movieId, scope.id(), roomId, start, price, prices,
+                    format == null ? oldFormat : format));
+        }
+        audit(scope, "UPDATE_SHOWTIME", "Showtime", id, Map.of("movie", saved.movieTitle(), "room", saved.auditoriumName(),
+                "oldStart", oldStart.toString(), "start", saved.startTime().toString(), "reason", why));
+        return saved;
+    }
+
+    /** Giá từng loại ghế có trong phòng = giá ghế thường × số ô + phụ thu (cùng công thức với trang Admin). */
+    private List<PriceInput> roomPrices(Long roomId, BigDecimal basePrice) {
+        return em.createQuery("""
+                select distinct t from Seat s join s.seatType t where s.auditorium.id = :room and s.status <> :aisle order by t.id
+                """, SeatType.class).setParameter("room", roomId).setParameter("aisle", SeatStatus.AISLE)
+                .getResultList().stream().map(type -> new PriceInput(type.getId(), TicketPricing.seatPrice(basePrice, type))).toList();
+    }
+
+    private List<PriceInput> currentPrices(Long showtimeId) {
+        return em.createQuery("select p.seatType.id, p.price from ShowtimePrice p where p.showtime.id = :id order by p.seatType.id", Object[].class)
+                .setParameter("id", showtimeId).getResultList().stream().map(row -> new PriceInput((Integer) row[0], (BigDecimal) row[1])).toList();
     }
 
     public ShowtimeResponse updateShowtimeStatus(String email, Long id, ShowtimeStatus status) {
@@ -299,6 +352,30 @@ public class ManagerOperationsService {
         cinemaManagement.generateSeats(created.id(), new GenerateSeatsRequest(defaultSeatTypeId, Map.of()));
         audit(scope, "CREATE_ROOM", "Auditorium", created.id(), Map.of("name", created.name(), "rows", rows, "cols", cols));
         return rooms(scope).stream().filter(room -> room.id().equals(created.id())).findFirst().orElseThrow();
+    }
+
+    /** The admin seat-layout editor, limited to rooms of the manager's own cinema (same lock rules as admin). */
+    @Transactional(readOnly = true)
+    public LayoutResponse roomLayout(String email, Long id) {
+        room(manager(email), id, false);
+        return seatLayouts.getLayout(id);
+    }
+
+    public LayoutResponse saveRoomLayout(String email, Long id, SaveLayoutRequest body) {
+        Scope scope = manager(email);
+        room(scope, id, false);
+        LayoutResponse saved = seatLayouts.saveLayout(id, body);
+        audit(scope, "ROOM_LAYOUT", "Auditorium", id, Map.of("rows", saved.totalRows(), "cols", saved.totalCols(), "seats", saved.seats().size()));
+        return saved;
+    }
+
+    /** Copies a room's saved layout into a new room of the same cinema, like the admin editor's "Nhân bản". */
+    public LayoutResponse copyRoomLayout(String email, Long id, String name) {
+        Scope scope = manager(email);
+        room(scope, id, false);
+        LayoutResponse copy = seatLayouts.copyLayout(id, new CopyLayoutRequest(scope.id(), name));
+        audit(scope, "COPY_ROOM", "Auditorium", copy.auditoriumId(), Map.of("from", id, "name", copy.auditoriumName()));
+        return copy;
     }
 
     public Room renameRoom(String email, Long id, String name) {
@@ -365,7 +442,8 @@ public class ManagerOperationsService {
             }
             return new Screening(s.getId(), s.getMovie().getId(), s.getMovie().getTitle(), s.getAuditorium().getId(),
                     s.getAuditorium().getName(), start, s.getEndTime(), s.getStatus(),
-                    roomCapacity.getOrDefault(s.getAuditorium().getId(), 0L) + stats[2], stats[0], stats[1], coverage, alerts);
+                    roomCapacity.getOrDefault(s.getAuditorium().getId(), 0L) + stats[2], stats[0], stats[1], coverage, alerts,
+                    s.getBasePrice(), TicketPricing.normalizeFormat(s.getFormat()));
         }).toList();
     }
 
@@ -642,28 +720,50 @@ public class ManagerOperationsService {
     }
 
     public ShiftDetails moveShift(String email, Long id, LocalDateTime start, LocalDateTime end, String reason) {
+        return moveShift(email, id, start, end, reason, null);
+    }
+
+    /** Dời giờ ca chưa bắt đầu; staffId khác người hiện tại thì giao ca cho nhân viên khác cùng rạp. */
+    public ShiftDetails moveShift(String email, Long id, LocalDateTime start, LocalDateTime end, String reason, Long staffId) {
         var scope = manager(email);
         if (!end.isAfter(start) || Duration.between(start, end).compareTo(Duration.ofHours(24)) > 0 || start.isBefore(now())) {
             throw bad("Giờ bắt đầu phải trong tương lai, ca tối đa 24 giờ");
         }
-        Long staffId = em.createQuery("select s.staff.id from StaffShift s where s.id = :id and s.cinema.id = :cinema", Long.class)
+        Long currentStaff = em.createQuery("select s.staff.id from StaffShift s where s.id = :id and s.cinema.id = :cinema", Long.class)
                 .setParameter("id", id).setParameter("cinema", scope.id()).getResultList().stream().findFirst()
                 .orElseThrow(() -> missing("Không tìm thấy ca tại rạp"));
-        em.find(User.class, staffId, LockModeType.PESSIMISTIC_WRITE);
+        Long target = staffId == null ? currentStaff : staffId;
+        // Khóa nhân viên theo thứ tự ID (giống phân ca) để hai thao tác đồng thời không xếp trùng ca cho cùng người.
+        for (Long userId : new TreeSet<>(List.of(currentStaff, target))) em.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
+        User employee = em.find(User.class, target);
+        boolean reassign = !target.equals(currentStaff);
+        if (reassign && (employee == null || !StaffScope.hasRole(employee, "STAFF") || employee.getStatus() != UserStatus.ACTIVE
+                || employee.getAssignedCinema() == null || !employee.getAssignedCinema().getId().equals(scope.id()))) {
+            throw missing("Không tìm thấy nhân viên tại rạp của bạn");
+        }
         var shift = lockShift(scope, id);
         if (shift.getStatus() != ShiftStatus.SCHEDULED || !shift.getShiftStart().isAfter(now()) || shift.getClosedAt() != null) {
             throw conflict("Chỉ điều chỉnh ca chưa bắt đầu");
         }
+        if (reassign && em.createQuery("select count(s) from StaffShift s where s.handedOverToShift.id = :id", Long.class)
+                .setParameter("id", id).getSingleResult() > 0) {
+            throw conflict("Ca trước đã chọn bàn giao tiền cho ca này; không đổi người nhận ca");
+        }
         long overlaps = em.createQuery("""
                 select count(s) from StaffShift s where s.staff.id = :staff and s.id <> :id
                     and s.shiftStart < :end and s.shiftEnd > :start and s.status <> :absent
-                """, Long.class).setParameter("staff", staffId).setParameter("id", id).setParameter("start", start)
+                """, Long.class).setParameter("staff", target).setParameter("id", id).setParameter("start", start)
                 .setParameter("end", end).setParameter("absent", ShiftStatus.ABSENT).getSingleResult();
         if (overlaps > 0) throw conflict("Nhân viên đã có ca trùng giờ");
-        var before = shift.getShiftStart() + " – " + shift.getShiftEnd();
+        var detail = new LinkedHashMap<String, Object>();
+        detail.put("from", shift.getShiftStart() + " – " + shift.getShiftEnd());
+        detail.put("to", start + " – " + end);
+        if (reassign) detail.put("staff", shift.getStaff().getFullName() + " → " + employee.getFullName());
+        detail.put("reason", reason.trim());
         shift.setShiftStart(start);
         shift.setShiftEnd(end);
-        audit(scope, "MOVE_SHIFT", "StaffShift", id, Map.of("from", before, "to", start + " – " + end, "reason", reason.trim()));
+        if (reassign) shift.setStaff(employee);
+        audit(scope, "MOVE_SHIFT", "StaffShift", id, detail);
         return shiftView(shift);
     }
 
@@ -791,7 +891,7 @@ public class ManagerOperationsService {
                 from BookingSession s join s.order o left join o.staff employee left join o.shift shiftRow join Payment p on p.order.id = o.id
                 where s.showtime.id in :shows and o.cinema.id = :cinema and o.paymentStatus = :paid and p.status = 'SUCCESS'
                     and (:allChannels = true or o.orderChannel = :channel) and (:shift = 0 or shiftRow.id = :shift)
-                    and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                    and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 order by p.paidAt desc, o.id desc
                 """, Object[].class)
                 .setParameter("shows", byId.keySet()).setParameter("cinema", scope.id()).setParameter("paid", PaymentStatus.PAID)
@@ -828,7 +928,7 @@ public class ManagerOperationsService {
                     where o.cinema.id = :cinema and o.paymentStatus = :paid and p.status = 'SUCCESS'
                         and p.paidAt >= :from and p.paidAt < :to and not exists(select 1 from BookingSession s where s.order.id = o.id)
                         and (:allChannels = true or o.orderChannel = :channel) and (:shift = 0 or shiftRow.id = :shift)
-                        and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                        and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                     order by p.paidAt desc, o.id desc
                     """, Object[].class).setParameter("cinema", scope.id()).setParameter("paid", PaymentStatus.PAID)
                     .setParameter("from", from.atStartOfDay()).setParameter("to", to.plusDays(1).atStartOfDay())
@@ -856,7 +956,21 @@ public class ManagerOperationsService {
         long soldCount = sold.values().stream().mapToLong(Long::longValue).sum();
         long occupancy = roomSeats == 0 ? 0 : BigDecimal.valueOf(soldCount).movePointRight(2)
                 .divide(BigDecimal.valueOf(roomSeats), 0, RoundingMode.HALF_UP).longValue();
-        return new Report(rows, soldCount, roomSeats, used, occupancy, cash, other, sim, combo, simCombo);
+        return new Report(rows, soldCount, roomSeats, used, occupancy, cash, other, sim, combo, simCombo,
+                refundSummary(scope, from, to));
+    }
+
+    private RefundSummary refundSummary(Scope scope, LocalDate from, LocalDate to) {
+        var rows = em.createQuery("""
+                select r from Refund r join fetch r.order o left join fetch r.requestedBy
+                where o.cinema.id = :cinema and r.createdAt >= :from and r.createdAt < :to order by r.createdAt desc, r.id desc
+                """, com.example.bbcinema.model.booking.Refund.class).setParameter("cinema", scope.id())
+                .setParameter("from", from.atStartOfDay()).setParameter("to", to.plusDays(1).atStartOfDay())
+                .getResultList().stream().map(r -> new RefundRow(r.getOrder().getOrderCode(), r.getKind(), r.getPercent(),
+                        r.getAmount(), r.getFee(), r.getPaymentMethod(), r.getReason(),
+                        r.getRequestedBy() == null ? null : r.getRequestedBy().getFullName(), r.getCreatedAt())).toList();
+        return new RefundSummary(rows.size(), rows.stream().map(RefundRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                rows.stream().map(RefundRow::fee).reduce(BigDecimal.ZERO, BigDecimal::add), rows);
     }
 
     @Transactional(readOnly = true)
@@ -868,7 +982,7 @@ public class ManagerOperationsService {
                 from Order o join o.staff employee join Payment p on p.order.id = o.id
                 where o.cinema.id = :cinema and o.orderChannel = :channel and o.paymentStatus = :paid
                     and p.status = 'SUCCESS' and p.paidAt >= :from and p.paidAt < :to
-                    and p.id = (select min(q.id) from Payment q where q.order.id = o.id and q.status = 'SUCCESS')
+                    and not exists (select 1 from Payment q where q.order.id = o.id and q.status = 'SUCCESS' and q.id < p.id)
                 group by employee.id, employee.fullName order by sum(p.amount) desc, employee.fullName
                 """, Object[].class).setParameter("cinema", scope.id()).setParameter("channel", OrderChannel.POS_COUNTER)
                 .setParameter("paid", PaymentStatus.PAID).setParameter("from", from.atStartOfDay())
@@ -896,95 +1010,6 @@ public class ManagerOperationsService {
                 .setParameter("cinema", scope.id()).setMaxResults(250).getResultList().stream()
                 .map(l -> new Entry(l.getId(), l.getActorUser().getFullName(), l.getAction(), l.getEntityName(), l.getEntityId(),
                         l.getCreatedAt(), l.getNewValueJson())).toList();
-    }
-
-    public Proposal propose(String email, Long showtimeId, LocalDateTime next, String reason) {
-        var scope = manager(email);
-        var show = em.createQuery("from Showtime s where s.id = :id and s.auditorium.cinema.id = :cinema", Showtime.class)
-                .setParameter("id", showtimeId).setParameter("cinema", scope.id()).getResultList().stream().findFirst()
-                .orElseThrow(() -> missing("Không tìm thấy suất chiếu tại rạp"));
-        if (!show.getStartTime().isAfter(now()) || !next.isAfter(now()) || next.equals(show.getStartTime()) ||
-                show.getStatus() == ShowtimeStatus.CANCELLED || show.getStatus() == ShowtimeStatus.COMPLETED) {
-            throw bad("Chỉ đề xuất đổi giờ cho suất chưa diễn ra và giờ mới khác giờ hiện tại");
-        }
-        showtimeManagement.checkRescheduleSlot(show, next);
-        var request = new ApprovalRequest();
-        request.setCinema(scope.cinema());
-        request.setRequestedBy(scope.actor());
-        request.setRequestType(PROPOSAL);
-        request.setTargetTable("showtimes");
-        request.setTargetRecordId(showtimeId);
-        request.setPayloadJson(json(Map.of("film", show.getMovie().getTitle(), "room", show.getAuditorium().getName(),
-                "oldStart", show.getStartTime().toString(), "newStart", next.toString(), "reason", reason.trim())));
-        em.persist(request);
-        audit(scope, "PROPOSE_SHOWTIME", "ApprovalRequest", request.getId(), Map.of("showtime", showtimeId, "newStart", next.toString()));
-        return proposalOf(request);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Proposal> proposals(String email, boolean admin, ApprovalStatus status) {
-        Long cinema = admin ? null : manager(email).id();
-        if (admin) administrator(email);
-        return em.createQuery("""
-                select r from ApprovalRequest r join fetch r.requestedBy left join fetch r.reviewedByManager join fetch r.cinema
-                where r.requestType = :type and (:cinema = 0 or r.cinema.id = :cinema)
-                    and (:allStatuses = true or r.status = :status) order by r.id desc
-                """, ApprovalRequest.class).setParameter("type", PROPOSAL).setParameter("cinema", cinema == null ? 0L : cinema)
-                .setParameter("allStatuses", status == null).setParameter("status", status == null ? ApprovalStatus.PENDING_APPROVAL : status).setMaxResults(150).getResultList().stream().map(this::proposalOf).toList();
-    }
-
-    public Proposal review(String email, Long id, boolean approved, String note) {
-        User admin = administrator(email);
-        var request = em.find(ApprovalRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (request == null || !PROPOSAL.equals(request.getRequestType()) || request.getCinema() == null) {
-            throw missing("Không tìm thấy đề xuất lịch chiếu");
-        }
-        if (request.getStatus() != ApprovalStatus.PENDING_APPROVAL) throw conflict("Đề xuất đã được xử lý");
-        request.setStatus(approved ? ApprovalStatus.DRAFT : ApprovalStatus.REJECTED);
-        request.setReviewNote(note.trim());
-        request.setReviewedAt(now());
-        request.setReviewedByManager(admin);
-        audit(new Scope(admin, request.getCinema()), "REVIEW_SHOWTIME", "ApprovalRequest", id,
-                Map.of("decision", request.getStatus(), "note", note.trim()));
-        return proposalOf(request);
-    }
-
-    public Proposal finalizeProposal(String email, Long id, boolean approved, String note) {
-        var scope = manager(email);
-        var request = em.find(ApprovalRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (request == null || !PROPOSAL.equals(request.getRequestType()) || request.getCinema() == null
-                || !scope.id().equals(request.getCinema().getId())) throw missing("Không tìm thấy đề xuất tại rạp");
-        if (request.getStatus() != ApprovalStatus.DRAFT) throw conflict("Đề xuất chưa sẵn sàng để quản lý duyệt");
-        if (approved) {
-            Proposal proposal = proposalOf(request);
-            showtimeManagement.applyApprovedReschedule(proposal.showtimeId(), scope.id(),
-                    LocalDateTime.parse(proposal.oldStart()), LocalDateTime.parse(proposal.newStart()));
-        }
-        request.setStatus(approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED);
-        request.setReviewedByManager(scope.actor());
-        request.setReviewNote(note.trim());
-        request.setReviewedAt(now());
-        audit(scope, "FINALIZE_SHOWTIME", "ApprovalRequest", id,
-                Map.of("decision", request.getStatus(), "note", note.trim()));
-        return proposalOf(request);
-    }
-
-    private User administrator(String email) {
-        var user = users.findByEmailIgnoreCase(email).orElseThrow(() -> missing("Không tìm thấy tài khoản"));
-        if (!StaffScope.hasRole(user, "ADMIN") || user.getStatus() != UserStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ Admin được duyệt đề xuất");
-        }
-        return user;
-    }
-
-    private Proposal proposalOf(ApprovalRequest r) {
-        try {
-            var payload = mapper.readTree(r.getPayloadJson());
-            return new Proposal(r.getId(), r.getTargetRecordId(), r.getCinema().getCinemaName(), payload.path("film").asText(),
-                    payload.path("room").asText(), payload.path("oldStart").asText(), payload.path("newStart").asText(),
-                    payload.path("reason").asText(), r.getRequestedBy().getFullName(), r.getStatus(), r.getReviewNote(),
-                    r.getReviewedByManager() == null ? null : r.getReviewedByManager().getFullName(), r.getCreatedAt());
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException("Đề xuất có dữ liệu lỗi", e); }
     }
 
     private void audit(Scope scope, String action, String type, Long id, Map<String, ?> detail) {

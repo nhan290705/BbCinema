@@ -51,7 +51,7 @@
         <button id="submit-button" class="submit-button" type="submit"><span class="loading-dot" aria-hidden="true"></span><span data-button-label>Đăng nhập</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
         <p class="connection-note"><svg aria-hidden="true"><use href="#shield"/></svg>Một tài khoản. Cả thế giới điện ảnh.</p>
       </form>
-      <div class="form-switch"><p class="switch-divider">BẠN MỚI ĐẾN BBCINEMA?</p><a class="secondary-button" href="/register">Tạo tài khoản Bbcinema<svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
+      <div class="form-switch"><p class="switch-divider">BẠN MỚI ĐẾN BBCINEMA?</p><a class="secondary-button" href="/register">Tạo tài khoản Bbcinema<svg aria-hidden="true"><use href="#arrow"/></svg></a><a class="guest-browse" href="/home">Xem phim và lịch chiếu trước, đăng nhập sau</a></div>
       </div>
       <div id="recovery-content" hidden>
         <p class="intro" id="recovery-intro"></p>
@@ -66,6 +66,11 @@
           <button class="submit-button" type="submit">Gửi mã OTP</button>
         </form>
         <form id="recovery-code-form" class="auth-form" method="post" data-recovery-step="code" hidden>
+          <div class="demo-otp" id="demo-otp" role="status" hidden>
+            <span>Chế độ demo · máy chủ chưa cấu hình email</span>
+            <p id="demo-otp-text"></p>
+            <button id="demo-otp-fill" class="recovery-link" type="button">Điền mã này</button>
+          </div>
           <fieldset class="otp-field">
             <legend>Mã OTP gồm 6 chữ số</legend>
             <div class="otp-slots">

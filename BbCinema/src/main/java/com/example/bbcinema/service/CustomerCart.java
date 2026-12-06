@@ -39,7 +39,8 @@ public class CustomerCart {
     List<MenuItem> menu(Long cinemaId) {
         return stock.findByCinemaIdOrderByProductId(cinemaId).stream().filter(CustomerCart::onSale)
                 .map(i -> new MenuItem(i.getProduct().getId(), i.getProduct().getName(),
-                        i.getProduct().getCategory().name(), i.getProduct().getPrice(), i.getStockQuantity())).toList();
+                        i.getProduct().getCategory().name(), i.getProduct().getPrice(), i.getStockQuantity(),
+                        i.getProduct().getImageUrl())).toList();
     }
 
     record Selection(Quote quote, Promotion promotion, List<CinemaInventory> inventory) {}
@@ -94,10 +95,14 @@ public class CustomerCart {
         }
     }
 
-    void release(Order order) {
+    void release(Order order) { release(order, true); }
+
+    /** Gives back the voucher use and, with {@code restock}, the products (not when they were already handed over). */
+    void release(Order order, boolean restock) {
         if (order.getPromotion() != null) {
             promotions.lockById(order.getPromotion().getId()).ifPresent(p -> p.setUsedCount(Math.max(0, p.getUsedCount() - 1)));
         }
+        if (!restock) return;
         var quantities = products.findByOrderIdOrderById(order.getId()).stream()
                 .collect(Collectors.toMap(p -> p.getProduct().getId(), OrderProduct::getQuantity, Integer::sum));
         if (!quantities.isEmpty()) {
